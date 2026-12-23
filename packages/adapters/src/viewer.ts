@@ -23,13 +23,16 @@ const MAX_ACTIONS = 5;
 
 const At = z.tuple([z.number().int().min(0).max(SIZE.width - 1), z.number().int().min(0).max(SIZE.height - 1)]);
 // Strict, so that a held modifier key or any other extra is refused rather than ignored.
+// An optional field may arrive as null, which asks for nothing.
+const unused = z.null().optional();
 const INPUTS = {
   screenshot: z.strictObject({}),
-  left_click: z.strictObject({ coordinate: At }),
+  left_click: z.strictObject({ coordinate: At, text: unused }),
   scroll: z.strictObject({
     scroll_direction: z.enum(['up', 'down', 'left', 'right']),
     scroll_amount: z.number().int().min(1).max(10),
-    coordinate: At.optional(),
+    coordinate: At.nullish(),
+    text: unused,
   }),
 };
 
@@ -76,6 +79,9 @@ export async function openViewer(browser: Browser, { url, session, screenshotDir
         };
         if (name !== 'screenshot' && name !== 'left_click' && name !== 'scroll') {
           return refuse(`${name} is not allowed here; only screenshot, left_click and scroll are`);
+        }
+        if (name === 'left_click' && (input as { coordinate?: unknown } | null)?.coordinate == null) {
+          return refuse('coordinate is required for left_click');
         }
         const parsed = INPUTS[name].safeParse(input);
         if (!parsed.success) return refuse(`that is not a valid ${name} on a ${SIZE.width}x${SIZE.height} screen`);

@@ -1,0 +1,14 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: relayrcm
+resources:
+  - namespace.yaml
+  - secret.yaml
+  - postgres.yaml
+  - portal.yaml
+  - terminal.yaml
+  - console.yaml
+  - worker.yaml
+  - screenshots.yaml
+  - sweep.yaml
+  - network.yaml

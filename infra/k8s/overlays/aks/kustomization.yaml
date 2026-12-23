@@ -1,0 +1,24 @@
+# For the cluster made by infra/terraform/azure. Never applied: nothing here has run on Azure.
+# Before applying, replace REGISTRY with the registry's login server and every REPLACE_ME with a real value.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: relayrcm
+resources:
+  - ../../base
+images:
+  - name: relayrcm-app
+    newName: REGISTRY/relayrcm-app
+    newTag: k8s
+patches:
+  - target: { kind: PersistentVolumeClaim, name: screenshots }
+    patch: |-
+      # A cluster has more than one node, and the worker and console may not share one.
+      - { op: replace, path: /spec/accessModes, value: [ReadWriteMany] }
+      - { op: add, path: /spec/storageClassName, value: azurefile-csi }
+  - target: { kind: Secret, name: relayrcm }
+    patch: |-
+      - { op: replace, path: /stringData/POSTGRES_PASSWORD, value: REPLACE_ME }
+      - { op: replace, path: /stringData/DATABASE_URL, value: "postgres://relay:REPLACE_ME@postgres:5432/relay" }
+      - { op: replace, path: /stringData/PORTAL_PASSWORD, value: REPLACE_ME }
+      - { op: replace, path: /stringData/PORTAL_TOTP_SECRET, value: REPLACE_ME }
+      - { op: replace, path: /stringData/TERMINAL_PASSWORD, value: REPLACE_ME }

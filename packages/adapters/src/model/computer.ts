@@ -83,6 +83,8 @@ async function answer(uses: ToolUse[], viewer: Viewer): Promise<Anthropic.Beta.B
 export async function runLetterLoop(sdk: Anthropic, claimId: string, viewer: Viewer): Promise<ModelResult<LetterReport>> {
   const messages: Anthropic.Beta.BetaMessageParam[] =
     [{ role: 'user', content: `Read the appeal deadline for claim ${claimId}.` }];
+  // All under the step's 180 seconds, so that a slow read is stopped rather than left running beside its retry.
+  const signal = AbortSignal.timeout(150_000);
   for (let turn = 0; turn < MAX_TURNS; turn++) {
     const response = await sdk.beta.messages.create({
       model: 'claude-sonnet-5-6',
@@ -94,7 +96,7 @@ export async function runLetterLoop(sdk: Anthropic, claimId: string, viewer: Vie
       tool_choice: { type: 'auto', disable_parallel_tool_use: true },
       output_config: { effort: 'medium' },
       messages: [...messages],
-    });
+    }, { timeout: 30_000, maxRetries: 1, signal });
     if (response.stop_reason === 'refusal') return { ok: false, reason: 'refusal' };
     if (response.stop_reason === 'max_tokens') return { ok: false, reason: 'truncated' };
     // Sent back exactly as it came: earlier turns are never edited.

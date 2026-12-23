@@ -5,3 +5,8 @@ data
 .env
 .git
 .superpowers
+# Terraform state holds the cluster credentials, so none of it may go into the image.
+**/.terraform
+**/*.tfstate
+**/*.tfstate.*
+**/*.tfvars

@@ -1,0 +1,45 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: portal
+spec:
+  selector: { app: portal }
+  ports: [{ port: 3001 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: portal
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: portal }
+  template:
+    metadata:
+      labels: { app: portal }
+    spec:
+      automountServiceAccountToken: false
+      # A Service would otherwise set TERMINAL_PORT and the like to a URL.
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 5
+      securityContext: { runAsNonRoot: true, runAsUser: 1001, runAsGroup: 1001, fsGroup: 1001 }
+      containers:
+        - name: portal
+          image: relayrcm-app:k8s
+          command: [node, --import, tsx, apps/mock-payer-portal/src/main.ts]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+          env:
+            - { name: HOST, value: "0.0.0.0" }
+            - { name: PORT, value: "3001" }
+            - { name: PORTAL_PASSWORD, valueFrom: { secretKeyRef: { name: relayrcm, key: PORTAL_PASSWORD } } }
+            - { name: PORTAL_TOTP_SECRET, valueFrom: { secretKeyRef: { name: relayrcm, key: PORTAL_TOTP_SECRET } } }
+          ports: [{ containerPort: 3001 }]
+          readinessProbe:
+            httpGet: { path: /health, port: 3001 }
+            periodSeconds: 3
+            timeoutSeconds: 5
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { memory: 512Mi }

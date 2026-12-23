@@ -1,0 +1,59 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: console
+spec:
+  selector: { app: console }
+  ports: [{ port: 3000 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: console
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: console }
+  template:
+    metadata:
+      labels: { app: console }
+    spec:
+      automountServiceAccountToken: false
+      # A Service would otherwise set TERMINAL_PORT and the like to a URL.
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 5
+      securityContext: { runAsNonRoot: true, runAsUser: 1001, runAsGroup: 1001, fsGroup: 1001 }
+      # The console creates the tables as it starts, so it waits for the database instead of crashing until it is there.
+      initContainers:
+        - name: wait-for-postgres
+          image: postgres:17-alpine
+          command: [sh, -c, "until pg_isready -h postgres -U relay -d relay; do sleep 2; done"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+      containers:
+        - name: console
+          image: relayrcm-app:k8s
+          command: [node, --import, tsx, apps/console/server/main.ts]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+          env:
+            - { name: DATABASE_URL, valueFrom: { secretKeyRef: { name: relayrcm, key: DATABASE_URL } } }
+            - { name: SCREENSHOT_DIR, value: "/data/screenshots" }
+            - { name: HOST, value: "0.0.0.0" }
+            - { name: PORT, value: "3000" }
+            - { name: ANTHROPIC_API_KEY, valueFrom: { secretKeyRef: { name: relayrcm-model, key: ANTHROPIC_API_KEY, optional: true } } }
+          ports: [{ containerPort: 3000 }]
+          readinessProbe:
+            exec: { command: [node, -e, "fetch('http://127.0.0.1:3000/api/meta').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"] }
+            periodSeconds: 3
+            timeoutSeconds: 5
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { memory: 512Mi }
+          volumeMounts:
+            - { name: screenshots, mountPath: /data/screenshots }
+      volumes:
+        - name: screenshots
+          persistentVolumeClaim: { claimName: screenshots }

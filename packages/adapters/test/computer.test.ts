@@ -156,3 +156,17 @@ test('readDeadline refuses a page turned after the last look', async () => {
   expect(await readDeadline(saying(report), viewer, claim))
     .toEqual({ ok: false, problem: expect.stringMatching(/after the last look/) });
 });
+
+test('each request has a time limit and one retry, and the loop shares one deadline', async () => {
+  const options: any[] = [];
+  const answers = [turn([use('t1', 'screenshot')]), turn([reportUse()])];
+  const create = vi.fn(async (_request: unknown, given: unknown) => {
+    options.push(given);
+    return answers[options.length - 1];
+  });
+  const client = createLiveClient({ beta: { messages: { create } } } as unknown as Anthropic);
+  await client.readLetter('CLM-1007', fakeViewer());
+  expect(options[0]).toMatchObject({ timeout: 30_000, maxRetries: 1 });
+  expect(options[0].signal).toBeInstanceOf(AbortSignal);
+  expect(options[1].signal).toBe(options[0].signal);
+});

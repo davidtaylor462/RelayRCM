@@ -1,0 +1,48 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker
+spec:
+  replicas: 1
+  # A rollout stops the old worker before starting the new one, because the sign-in page waiting for a code
+  # is held in this process's memory. A deleted pod can overlap its replacement while it shuts down.
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: worker }
+  template:
+    metadata:
+      labels: { app: worker }
+    spec:
+      automountServiceAccountToken: false
+      # A Service would otherwise set TERMINAL_PORT and the like to a URL.
+      enableServiceLinks: false
+      securityContext: { runAsNonRoot: true, runAsUser: 1001, runAsGroup: 1001, fsGroup: 1001 }
+      containers:
+        - name: worker
+          image: relayrcm-app:k8s
+          command: [node, --import, tsx, apps/worker/src/main.ts]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+          env:
+            - { name: DATABASE_URL, valueFrom: { secretKeyRef: { name: relayrcm, key: DATABASE_URL } } }
+            - { name: PORTAL_URL, value: "http://portal:3001" }
+            - { name: PORTAL_PASSWORD, valueFrom: { secretKeyRef: { name: relayrcm, key: PORTAL_PASSWORD } } }
+            - { name: PORTAL_TOTP_SECRET, valueFrom: { secretKeyRef: { name: relayrcm, key: PORTAL_TOTP_SECRET } } }
+            - { name: TERMINAL_HOST, value: "terminal" }
+            - { name: TERMINAL_PASSWORD, valueFrom: { secretKeyRef: { name: relayrcm, key: TERMINAL_PASSWORD } } }
+            # The mock makes a new host key at every start. A real host needs TERMINAL_HOST_FINGERPRINT instead.
+            - { name: TERMINAL_INSECURE_HOST_KEY, value: "true" }
+            - { name: SCREENSHOT_DIR, value: "/data/screenshots" }
+            - { name: ANTHROPIC_API_KEY, valueFrom: { secretKeyRef: { name: relayrcm-model, key: ANTHROPIC_API_KEY, optional: true } } }
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { memory: 1536Mi }
+          volumeMounts:
+            - { name: screenshots, mountPath: /data/screenshots }
+            - { name: shm, mountPath: /dev/shm }
+      volumes:
+        - name: screenshots
+          persistentVolumeClaim: { claimName: screenshots }
+        - name: shm
+          emptyDir: { medium: Memory, sizeLimit: 512Mi }

@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
-import type { ModelClient } from '../../../packages/adapters/src/index.ts';
+import type { ModelClient, Viewer } from '../../../packages/adapters/src/index.ts';
 import { createStore, type Store } from '../../../packages/orchestrator/src/index.ts';
 import { expireLeases, freshDatabase, truncate } from '../../../packages/orchestrator/test/db.ts';
 import { startWorld, type World } from './harness.ts';
@@ -116,4 +116,20 @@ test('a deadline that passes before approval sends nothing', async () => {
   expect(await get(id)).toMatchObject({ state: 'NEEDS_REVIEW', reason: expect.stringContaining('passed') });
   expect(await store.getSubmission('CLM-1007')).toBeNull();
   expect(await world.history('CLM-1007')).toHaveLength(0);
+});
+
+test('a read that fails part way leaves what was done on record, without its message', async () => {
+  const viewerModel = {
+    mode: 'replay' as const,
+    readLetter: async (_claimId: string, viewer: Viewer) => {
+      await viewer.perform('screenshot', {});
+      throw new TypeError('the line dropped for Nora');
+    },
+  };
+  const id = await run('CLM-1007', { viewerModel });
+  expect((await get(id)).state).toBe('FAILED');
+  const read = (await store.getTimeline(id)).find((e) => e.type === 'letter_read')!;
+  expect(read.data).toMatchObject({ actions: [{ name: 'screenshot' }], problem: 'TypeError' });
+  expect(read.screenshotSha256).toEqual(expect.any(String));
+  expect(JSON.stringify(read.data)).not.toContain('Nora');
 });

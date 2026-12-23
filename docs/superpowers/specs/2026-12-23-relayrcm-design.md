@@ -165,6 +165,20 @@ Approaches considered for a screen code cannot read:
 - A locked-down browser session inside the worker, not a separate container: weaker isolation, one service fewer.
 - 5 actions means clicks and scrolls; looking does not count.
 
+## Slice 6 decisions (2026-12-23)
+
+Approaches considered for proving the Kubernetes files:
+
+1. **Run them on a local kind cluster (chosen).** Proves they work, at the cost of one more tool and a slower check.
+2. **Check them without running.** Shows only that they are well formed.
+
+- Tracing is spans written by hand, with a short list of attributes. No automatic instrumentation, which would record URLs and SQL. Errors are recorded by type, never by message.
+- A nightly task queues claims that have never had a job. It approves nothing.
+- One worker: the sign-in page is held in its memory.
+- The console has no accounts, so no other pod may reach it.
+- Azure is Terraform for the cluster and registry, checked but never applied.
+- Three faults left from slice 5 that affect live mode are fixed here.
+
 ## Slice 1 in detail
 
 **Mock billing record:** seeded corrected values and fake clinical summaries, read by the worker.

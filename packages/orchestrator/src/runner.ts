@@ -1,5 +1,6 @@
 import type { JobState, Payload } from '@relayrcm/domain';
 import { LeaseLostError } from './errors.ts';
+import { markFailed, traced } from './trace.ts';
 import type { LeasedJob, Store } from './store.ts';
 
 export type StepState = 'QUEUED' | 'QUERY_PORTAL' | 'QUERY_TERMINAL' | 'ANALYZE_DENIAL' | 'AWAITING_MFA' | 'EXECUTE_COMMIT';
@@ -51,28 +52,35 @@ export async function runOnce(
       { reason: job.state === 'AWAITING_MFA' ? why + (await unconfirmedNote(store, job)) : why });
 
   const heartbeat = setInterval(() => void store.renewLease(job, leaseMs).catch(() => {}), leaseMs / 3);
+  const attributes = { 'job.id': job.id, 'claim.id': job.claimId, state: job.state, attempt: job.attempts };
   try {
-    if (job.attempts > maxAttempts) {
-      await giveUp(`gave up after ${maxAttempts} interrupted attempts`);
+    return await traced('job.step', attributes, async (span) => {
+      if (job.attempts > maxAttempts) {
+        await giveUp(`gave up after ${maxAttempts} interrupted attempts`);
+        span.setAttribute('outcome', 'gave_up');
+        return true;
+      }
+      const startedAt = new Date();
+      const step = { state: job.state, attempt: job.attempts, startedAt };
+      let result: StepResult;
+      try {
+        result = await withTimeout(handlers[job.state as StepState](job), timeoutMs);
+      } catch (e) {
+        if (e instanceof SimulatedCrash || e instanceof LeaseLostError) throw e;
+        span.setAttribute('outcome', 'error');
+        markFailed(span, e);
+        const message = e instanceof Error ? e.message : String(e);
+        await store.recordStep(job.id, { ...step, outcome: 'error', error: message });
+        if (job.attempts >= maxAttempts) await giveUp(message);
+        else await store.retryLater(job, backoffMs[job.attempts - 1] ?? backoffMs.at(-1) ?? 0, message);
+        return true;
+      }
+      if (result.kind === 'approval') await store.requestApproval(job, result);
+      else await store.transition(job, result.to, result);
+      await store.recordStep(job.id, { ...step, outcome: 'ok' });
+      span.setAttribute('outcome', 'ok');
       return true;
-    }
-    const startedAt = new Date();
-    const step = { state: job.state, attempt: job.attempts, startedAt };
-    let result: StepResult;
-    try {
-      result = await withTimeout(handlers[job.state as StepState](job), timeoutMs);
-    } catch (e) {
-      if (e instanceof SimulatedCrash || e instanceof LeaseLostError) throw e;
-      const message = e instanceof Error ? e.message : String(e);
-      await store.recordStep(job.id, { ...step, outcome: 'error', error: message });
-      if (job.attempts >= maxAttempts) await giveUp(message);
-      else await store.retryLater(job, backoffMs[job.attempts - 1] ?? backoffMs.at(-1) ?? 0, message);
-      return true;
-    }
-    if (result.kind === 'approval') await store.requestApproval(job, result);
-    else await store.transition(job, result.to, result);
-    await store.recordStep(job.id, { ...step, outcome: 'ok' });
-    return true;
+    });
   } catch (e) {
     if (e instanceof LeaseLostError) return true;
     throw e;

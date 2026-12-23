@@ -158,3 +158,17 @@ test('script in the letter cannot reach out over WebRTC, directly or through a n
     tcp.close();
   }
 });
+
+test('nulls for unused fields are accepted', async () => {
+  await start();
+  await open();
+  expect(await viewer!.perform('left_click', { ...next, text: null })).toEqual({ ok: true });
+  expect(await viewer!.perform('scroll', { scroll_direction: 'up', scroll_amount: 1, coordinate: null, text: null }))
+    .toEqual({ ok: true });
+});
+
+test('a click without a coordinate says what is missing', async () => {
+  await start();
+  expect(await (await open()).perform('left_click', {}))
+    .toEqual({ ok: false, problem: expect.stringContaining('coordinate is required') });
+});

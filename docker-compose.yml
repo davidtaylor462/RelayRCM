@@ -81,6 +81,11 @@ services:
       timeout: 5s
       retries: 30
 
+  # Shows the worker's traces at http://localhost:16686. It keeps them in memory.
+  jaeger:
+    image: jaegertracing/jaeger:2.23.0
+    ports: ["127.0.0.1:16686:16686"]
+
   worker:
     <<: *app
     command: ["node", "--import", "tsx", "apps/worker/src/main.ts"]
@@ -92,6 +97,7 @@ services:
       # The mock makes a new host key at every start. A real host needs TERMINAL_HOST_FINGERPRINT instead.
       TERMINAL_INSECURE_HOST_KEY: "true"
       SCREENSHOT_DIR: /data/screenshots
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
     volumes: ["screenshots:/data/screenshots"]
     depends_on:
       console: { condition: service_healthy }

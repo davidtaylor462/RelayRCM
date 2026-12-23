@@ -3,11 +3,13 @@ import { createStore, runOnce } from '@relayrcm/orchestrator';
 import { pino } from 'pino';
 import { loadConfig } from './config.ts';
 import { createHandlers } from './handlers/index.ts';
+import { startTracing, traceModel } from './tracing.ts';
 
 const config = loadConfig(process.env);
 const log = pino({ redact: ['*.patient', '*.name', '*.dob', '*.ssn', '*.memberId'] });
+const tracing = startTracing(process.env);
 const store = createStore(config.DATABASE_URL);
-const model = config.modelMode === 'live' ? createLiveClient() : createReplayClient(config.FIXTURES_DIR);
+const model = traceModel(config.modelMode === 'live' ? createLiveClient() : createReplayClient(config.FIXTURES_DIR));
 const portal = await createPortalAdapter({
   baseUrl: config.PORTAL_URL, username: config.PORTAL_USERNAME, password: config.PORTAL_PASSWORD,
   totpSecret: config.PORTAL_TOTP_SECRET, screenshotDir: config.SCREENSHOT_DIR, model,
@@ -40,3 +42,4 @@ while (!stopping) {
 }
 await portal.close();
 await store.close();
+await tracing?.shutdown();

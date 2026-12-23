@@ -1,0 +1,44 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: terminal
+spec:
+  selector: { app: terminal }
+  ports: [{ port: 2222 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: terminal
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: terminal }
+  template:
+    metadata:
+      labels: { app: terminal }
+    spec:
+      automountServiceAccountToken: false
+      # A Service would otherwise set TERMINAL_PORT and the like to a URL.
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 5
+      securityContext: { runAsNonRoot: true, runAsUser: 1001, runAsGroup: 1001, fsGroup: 1001 }
+      containers:
+        - name: terminal
+          image: relayrcm-app:k8s
+          command: [node, --import, tsx, apps/mock-terminal/src/main.ts]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+          env:
+            - { name: HOST, value: "0.0.0.0" }
+            - { name: PORT, value: "2222" }
+            - { name: TERMINAL_PASSWORD, valueFrom: { secretKeyRef: { name: relayrcm, key: TERMINAL_PASSWORD } } }
+          ports: [{ containerPort: 2222 }]
+          readinessProbe:
+            tcpSocket: { port: 2222 }
+            periodSeconds: 3
+            timeoutSeconds: 5
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { memory: 512Mi }

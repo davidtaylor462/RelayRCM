@@ -18,11 +18,17 @@ async function checkDeadline(deps: HandlerDeps, job: LeasedJob, claim: Claim): P
     const viewer = await portal.openLetter(claim.claimId);
     if (!viewer) return review('the portal has no denial letter to take the appeal deadline from');
     try {
-      const read = await readDeadline(viewerModel, viewer, claim);
+      const record = async (outcome: object, shown: string | null) => {
+        await store.audit(job.id, 'letter_read',
+          { mode: viewerModel.mode, actions: viewer.log, ...outcome }, shown ?? undefined);
+      };
+      const read = await readDeadline(viewerModel, viewer, claim).catch(async (e) => {
+        // What was clicked stays on record. The message could quote anything, so only the kind is kept.
+        await record({ problem: (e as Error).constructor.name }, await viewer.lastScreenshot().catch(() => null));
+        throw e;
+      });
       const shown = read.ok ? read.screenshotSha256 : await viewer.lastScreenshot();
-      await store.audit(job.id, 'letter_read', {
-        mode: viewerModel.mode, actions: viewer.log, ...(read.ok ? { deadline: read.deadline } : { problem: read.problem }),
-      }, shown ?? undefined);
+      await record(read.ok ? { deadline: read.deadline } : { problem: read.problem }, shown);
       if (!read.ok) return review(read.problem);
       letter = { deadline: read.deadline, screenshotSha256: read.screenshotSha256 };
       await store.saveData(job, { letter });

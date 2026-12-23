@@ -1,1 +1,1 @@
-{"name":"@relayrcm/orchestrator","private":true,"type":"module","exports":"./src/index.ts","dependencies":{"@relayrcm/domain":"workspace:*","drizzle-orm":"^0.45.4","pg":"^8.23.1"},"devDependencies":{"@types/pg":"^8.23.1","drizzle-kit":"^0.31.11"}}
+{"name":"@relayrcm/orchestrator","private":true,"type":"module","exports":"./src/index.ts","dependencies":{"@opentelemetry/api":"^1.10.0","@relayrcm/domain":"workspace:*","drizzle-orm":"^0.45.4","pg":"^8.23.1"},"devDependencies":{"@opentelemetry/sdk-trace-node":"^2.12.0","@types/pg":"^8.23.1","drizzle-kit":"^0.31.11"}}

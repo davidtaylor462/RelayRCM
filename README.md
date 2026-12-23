@@ -95,6 +95,37 @@ Live mode has not been run against the real API yet. To replace the hand-written
 
 For the denial letter, screenshots of the viewer and the claim number are sent. For a changed portal page only its labels and column headings are sent. Otherwise only denial codes, remarks, procedure and diagnosis codes, amount, date of service, claim ID and the clinical summary are sent. The patient's name, birth date, SSN and member ID are stripped from free text first, in the common ways of writing them. It will not catch a nickname, a misspelling or an unusual format.
 
+## Traces
+
+The compose stack runs Jaeger: open http://localhost:16686 and pick `relayrcm-worker`. Each job step is a span, with a span inside it for each model call. A span holds the job and claim IDs, the state, the attempt, how it went and which model answered. A failure is recorded by the error's type, never its message, and nothing is instrumented automatically, so no URL, SQL or page content is exported. Without `OTEL_EXPORTER_OTLP_ENDPOINT` nothing is exported at all.
+
+## On Kubernetes
+
+You need Docker, [kind](https://kind.sigs.k8s.io), kubectl and `lsof`, and for `check` the setup under Develop (Node, `pnpm install` and Chromium). Stop the compose stack first, since the same ports are used.
+
+    infra/kind-demo.sh up       # a local cluster named relayrcm, with the image built and loaded
+    infra/kind-demo.sh check    # forwards the ports and runs the end-to-end test
+    infra/kind-demo.sh down     # deletes the cluster
+
+To use the console, forward it and open http://localhost:3000:
+
+    kubectl --context kind-relayrcm -n relayrcm port-forward service/console 3000:3000
+
+`check` expects an empty history, so run it once per new cluster. A nightly CronJob queues claims that have never had a job, and approves nothing. To run it now (give the job a new name each time):
+
+    kubectl --context kind-relayrcm -n relayrcm create job sweep-now --from=cronjob/sweep
+
+On a kind cluster, the end-to-end test passed, a stray pod could not connect to the console or to Postgres, and deleting the worker and database pods while an approved claim was being sent still left one entry at the payer. That was one run of each, not a guarantee for every moment a pod can die.
+
+The limits:
+
+- One worker. The half-finished sign-in is in its memory. A rollout stops the old one first, but a deleted pod can overlap its replacement for up to 30 seconds: that cannot send a claim twice, but it can lose a sign-in that is waiting for a code.
+- No Ingress. The console has no accounts, so it is reached by port-forward only, and no pod may connect to it.
+- The secrets in `infra/k8s/base/secret.yaml` are the demo's made-up ones.
+- Postgres is a single pod with no backups.
+
+`infra/terraform/azure` describes a container registry and an AKS cluster, and `infra/k8s/overlays/aks` is the matching overlay. **Neither has been applied.** The Terraform passes `validate` and the overlay renders; nothing has run on Azure. To use them you would build the image for `linux/amd64`, push it to the registry, and fill in the placeholders in the overlay.
+
 ## Why a claim is not submitted twice
 
 1. Approval is tied to a hash of the exact payload on screen.
@@ -116,4 +147,4 @@ Code catches some wrong claim IDs, codes, amounts and dates in a drafted letter,
 
 ## Not built yet
 
-Texted codes, OpenTelemetry, Kubernetes and Azure files. There are no user accounts: the console listens on localhost only.
+Texted codes. There are no user accounts: under compose the console's port is published on localhost only, and on Kubernetes a network policy keeps other pods out.

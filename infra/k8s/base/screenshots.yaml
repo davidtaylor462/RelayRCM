@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: screenshots
+spec:
+  # Written by the worker and read by the console. One node can share this; more need ReadWriteMany.
+  accessModes: [ReadWriteOnce]
+  resources: { requests: { storage: 1Gi } }
