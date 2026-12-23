@@ -1,0 +1,16 @@
+{
+  "inputHash": "5731c59a7209c3581d8858a0a4993d25bcefdf8bc1eaa2e27b4646c0643e47c6",
+  "handWritten": true,
+  "output": {
+    "picks": [
+      {
+        "field": "diagnosisInput",
+        "index": 0
+      },
+      {
+        "field": "reference",
+        "index": 1
+      }
+    ]
+  }
+}

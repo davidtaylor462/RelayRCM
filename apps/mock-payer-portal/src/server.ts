@@ -4,18 +4,20 @@ import formbody from '@fastify/formbody';
 import type { ActionType, Claim } from '@relayrcm/domain';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import * as OTPAuth from 'otpauth';
-import { claimPage, eobPage, loginPage, page } from './views.ts';
+import { claimPage, eobPage, loginPage, page, type Variant } from './views.ts';
 
 export type PortalOptions = {
   seed: Claim[];
   username: string;
   password: string;
   totpSecret: string;
+  /** chaos renames labels and drops the hooks; chaos-buttons renames the buttons too. */
+  variant?: Variant;
   /** Test switches. Read on every request, so a test can flip them while running. */
-  faults?: { dropSubmitResponse?: boolean; expireSessions?: boolean; rejectLogins?: number; expireOn?: string };
+  faults?: { dropSubmitResponse?: boolean; expireSessions?: boolean; rejectLogins?: number; expireOn?: string; extraTable?: boolean };
 };
 
-const CORRECTABLE = { diagnosisCodes: 'Diagnosis codes' };
+const CORRECTABLE: 'diagnosisCodes'[] = ['diagnosisCodes'];
 
 export function buildPortal(opts: PortalOptions): FastifyInstance {
   const app = Fastify({ forceCloseConnections: true });
@@ -62,11 +64,14 @@ export function buildPortal(opts: PortalOptions): FastifyInstance {
   app.get('/welcome', guarded, (_req, reply) => html(reply, page('Signed in', '')));
   app.get('/claims/:id', guarded, (req, reply) => {
     const claim = find(req);
-    return claim ? html(reply, claimPage(claim, CORRECTABLE)) : notFound(reply);
+    if (!claim) return notFound(reply);
+    const body = claimPage(claim, CORRECTABLE, opts.variant);
+    const extra = '<table><tr><th>Remittance</th></tr></table></body>';
+    return html(reply, opts.faults?.extraTable ? body.replace('</body>', extra) : body);
   });
   app.get('/claims/:id/eob', guarded, (req, reply) => {
     const claim = find(req);
-    return claim?.denial ? html(reply, eobPage(claim)) : notFound(reply);
+    return claim?.denial ? html(reply, eobPage(claim, opts.variant)) : notFound(reply);
   });
 
   const submit = (actionType: ActionType) => (req: FastifyRequest, reply: FastifyReply) => {

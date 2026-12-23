@@ -13,3 +13,4 @@ export * from './terminal/recognise.ts';
 export * from './terminal/navigate.ts';
 export * from './submission.ts';
 export * from './terminal/adapter.ts';
+export * from './selectors/repair.ts';

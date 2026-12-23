@@ -1,0 +1,20 @@
+{
+  "inputHash": "d42ad05bbc0d882873147280cbe49a249d6ee7d2c2748bb34b157751fa052622",
+  "handWritten": true,
+  "output": {
+    "picks": [
+      {
+        "field": "codes",
+        "index": 0
+      },
+      {
+        "field": "remarkCodes",
+        "index": 1
+      },
+      {
+        "field": "remarkText",
+        "index": 2
+      }
+    ]
+  }
+}

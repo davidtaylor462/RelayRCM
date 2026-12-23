@@ -9,6 +9,7 @@ const sonnet = {
 const SETTINGS: Record<ModelStep, { model: string; effort: 'low' | 'medium'; extra: object }> = {
   triage: sonnet,
   appeal_letter: sonnet,
+  selectors: sonnet,
   // Naming a screen is a small job. Haiku has no server-side fallback.
   screen: { model: 'claude-haiku-5-5', effort: 'low', extra: {} },
 };

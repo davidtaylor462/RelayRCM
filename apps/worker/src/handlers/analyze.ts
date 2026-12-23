@@ -15,6 +15,15 @@ export const analyzeDenial = ({ store, model, billing }: HandlerDeps): StepHandl
   if (claim.denial?.codes.some((c) => c.startsWith('PR-'))) {
     return review('patient responsibility (PR code): bill the patient, never write off');
   }
+  // An amount located by a repair has a second source to agree with: the balance plus what was adjusted off it.
+  const terminal = TerminalRecordSchema.safeParse(job.data.terminal);
+  const repaired = (job.data.repaired ?? []) as string[];
+  const billedThere = terminal.success
+    ? terminal.data.adjustments.reduce((sum, a) => sum + a.amountCents, terminal.data.balanceCents)
+    : null;
+  if (repaired.includes('billedAmount') && billedThere !== null && billedThere !== claim.billedAmountCents) {
+    return review('the billed amount read from the changed portal does not match the clearinghouse balance');
+  }
   const record = billing(claim.claimId);
   const input = buildModelInput(claim, record);
 

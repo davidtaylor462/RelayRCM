@@ -34,6 +34,8 @@ services:
     environment:
       HOST: 0.0.0.0
       PORT: "3001"
+      # chaos renames the pages' labels and removes their hooks, so that Claude is asked to locate the fields.
+      PORTAL_VARIANT: ${PORTAL_VARIANT:-standard}
     ports: ["127.0.0.1:3001:3001"]
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]

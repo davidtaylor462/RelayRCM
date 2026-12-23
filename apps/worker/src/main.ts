@@ -7,11 +7,11 @@ import { createHandlers } from './handlers/index.ts';
 const config = loadConfig(process.env);
 const log = pino({ redact: ['*.patient', '*.name', '*.dob', '*.ssn', '*.memberId'] });
 const store = createStore(config.DATABASE_URL);
+const model = config.modelMode === 'live' ? createLiveClient() : createReplayClient(config.FIXTURES_DIR);
 const portal = await createPortalAdapter({
   baseUrl: config.PORTAL_URL, username: config.PORTAL_USERNAME, password: config.PORTAL_PASSWORD,
-  totpSecret: config.PORTAL_TOTP_SECRET, screenshotDir: config.SCREENSHOT_DIR,
+  totpSecret: config.PORTAL_TOTP_SECRET, screenshotDir: config.SCREENSHOT_DIR, model,
 });
-const model = config.modelMode === 'live' ? createLiveClient() : createReplayClient(config.FIXTURES_DIR);
 const terminal = createTerminalAdapter({
   host: config.TERMINAL_HOST, port: config.TERMINAL_PORT,
   username: config.TERMINAL_USERNAME, password: config.TERMINAL_PASSWORD,

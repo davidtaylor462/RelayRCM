@@ -1,7 +1,11 @@
-import { ClaimSchema, type Claim, type Payload } from '@relayrcm/domain';
+import { ActionTypeSchema, ClaimSchema, type Claim, type Payload } from '@relayrcm/domain';
 import * as OTPAuth from 'otpauth';
-import { chromium, type Page } from 'playwright';
+import { chromium, type Locator, type Page } from 'playwright';
+import type { ModelClient } from './model/client.ts';
 import { saveMaskedScreenshot } from './screenshots.ts';
+import { checkValue } from './selectors/checks.ts';
+import { PortalChangedError, type OnRepair } from './selectors/repair.ts';
+import { resolve, type Found, type Need } from './selectors/resolve.ts';
 import { NotSentError, type PreparedSubmission } from './submission.ts';
 
 export class ClaimNotFoundError extends Error {}
@@ -9,11 +13,14 @@ export type PortalConfig = {
   baseUrl: string; username: string; password: string; totpSecret: string; screenshotDir: string;
   /** How long to wait before the second login attempt. Defaults to the next TOTP window. */
   totpRetryDelayMs?: () => number;
+  /** Locates fields when a page changes. Without it, a changed page is an error. */
+  model?: ModelClient;
 };
 export interface PortalAdapter {
-  readClaim(claimId: string): Promise<{ claim: Claim; screenshotSha256: string }>;
+  /** `repaired` names what had to be located by the model. */
+  readClaim(claimId: string, onRepair?: OnRepair): Promise<{ claim: Claim; screenshotSha256: string; repaired: string[] }>;
   /** Signs in and fills the form, so that little can fail between recording a submission and sending it. */
-  prepareSubmission(payload: Payload): Promise<PreparedSubmission>;
+  prepareSubmission(payload: Payload, onRepair?: OnRepair): Promise<PreparedSubmission>;
   /** prepareSubmission and send in one call. */
   submit(payload: Payload, reference: string): Promise<void>;
   close(): Promise<void>;
@@ -25,14 +32,108 @@ const ui = {
   password: (p: Page) => p.getByLabel('Password'),
   code: (p: Page) => p.getByLabel('Authenticator code'),
   signIn: (p: Page) => p.getByRole('button', { name: 'Sign in' }),
-  letter: (p: Page) => p.getByLabel('Appeal letter'),
-  appealForm: (p: Page) => p.locator('form', { has: p.getByRole('button', { name: 'Submit appeal' }) }),
-  correctionForm: (p: Page) => p.locator('form', { has: p.getByRole('button', { name: 'Submit corrected claim' }) }),
 };
-const CORRECTION_LABELS: Record<string, string> = { diagnosisCodes: 'Diagnosis codes' };
+/** A form is known by its button, which is never repaired. */
+const FORMS = {
+  APPEAL: { page: 'appeal_form', button: 'Submit appeal' },
+  CORRECTED_CLAIM: { page: 'correction_form', button: 'Submit corrected claim' },
+} as const;
+type FormField = { field: string; kind: 'input' | 'textarea'; meaning: string; label: string; value: string };
+const REFERENCE = {
+  field: 'reference', kind: 'input', meaning: 'the input for our own reference for this submission', label: 'Reference',
+} as const;
+const CORRECTIONS: Record<string, Omit<FormField, 'value'>> = {
+  diagnosisCodes: { field: 'diagnosisInput', kind: 'input', meaning: 'the input for the corrected diagnosis codes', label: 'Diagnosis codes' },
+};
+
+/** What is typed, and into which field. */
+function formFields(payload: Exclude<Payload, { type: 'WRITE_OFF' }>): FormField[] {
+  if (payload.type === 'APPEAL') {
+    // A textarea holds bare newlines, so that is what it will read back.
+    const value = payload.letter.replace(/\r\n?/g, '\n');
+    return [{ field: 'letter', kind: 'textarea', meaning: 'the text of the appeal letter', label: 'Appeal letter', value }];
+  }
+  return Object.entries(payload.fields).map(([name, value]) => {
+    const known = CORRECTIONS[name];
+    if (!known) throw new Error(`no portal field for ${name}`);
+    return { ...known, value };
+  });
+}
 
 const list = (text: string) => text.split(',').map((s) => s.trim()).filter(Boolean);
-const field = async (page: Page, name: string) => (await page.locator(`[data-field="${name}"]`).innerText()).trim();
+
+const CLAIM_FIELDS = {
+  claimId: 'the claim number', status: 'whether the claim is paid, pending or denied', name: "the patient's name",
+  dob: "the patient's birth date", ssn: "the patient's social security number", memberId: "the patient's member ID",
+  serviceDate: 'the date of service', procedureCodes: 'the procedure codes', diagnosisCodes: 'the diagnosis codes',
+  billedAmount: 'the amount billed for the claim',
+};
+const EOB_FIELDS = {
+  codes: 'the claim adjustment reason codes (CARC)', remarkCodes: 'the remittance remark codes (RARC)',
+  remarkText: "the payer's explanation in words",
+};
+const HISTORY_COLUMNS = {
+  historyType: 'the column naming the kind of submission', historyReference: 'the column with the submission reference',
+  historySubmittedAt: 'the column with the time it was submitted',
+};
+const PATIENT_FIELDS = ['name', 'dob', 'ssn', 'memberId'];
+
+const needs = (page: Page, fields: Record<string, string>): Need[] =>
+  Object.entries(fields).map(([field, meaning]) =>
+    ({ field, meaning, kind: 'value', known: page.locator(`[data-field="${field}"]`) }));
+
+/** Reads each located field. A field found by a repair is checked before it is believed. */
+async function values(at: Map<string, Found>, fields: Record<string, string>, repaired: string[], claimId?: string) {
+  const out: Record<string, string> = {};
+  for (const field of Object.keys(fields)) {
+    const found = at.get(field)!;
+    out[field] = (await found.locator.innerText()).trim();
+    if (!found.repaired) continue;
+    checkValue(field, out[field]);
+    if (field === 'claimId' && out[field] !== claimId) {
+      throw new PortalChangedError('what was found for claimId is not the claim that was asked for');
+    }
+    repaired.push(field);
+  }
+  return out;
+}
+
+async function readHistory(page: Page, at: Map<string, Found>, repaired: string[]) {
+  const columns = Object.keys(HISTORY_COLUMNS).map((field) => at.get(field)!);
+  if (columns.every((column) => !column.repaired)) {
+    const rows = await page.locator('#history tbody tr').all();
+    return Promise.all(rows.map(async (row) => {
+      const [actionType, reference, submittedAt] = await row.locator('td').allInnerTexts();
+      return { actionType, reference, submittedAt };
+    }));
+  }
+  // An empty history cannot be checked by its contents, so there must be no other table to mistake it for.
+  if ((await page.locator('table').count()) !== 1) {
+    throw new PortalChangedError('the submission history cannot be told apart from another table');
+  }
+  // Nor may it be some other list: it has to stand under the history's heading, and show all of its rows.
+  const { title, footer } = await columns[0]!.locator.evaluate((th) => {
+    const table = th.closest('table')!;
+    const before = table.previousElementSibling;
+    const heading = before && /^H[1-6]$/.test(before.tagName) ? before.textContent : '';
+    return { title: table.caption?.textContent ?? heading ?? '', footer: table.tFoot !== null };
+  });
+  if (!/history|submission/i.test(title) || footer) {
+    throw new PortalChangedError('the submission history cannot be identified with certainty');
+  }
+  const positions = await Promise.all(columns.map(({ locator }) =>
+    locator.evaluate((th) => (th as HTMLTableCellElement).cellIndex)));
+  const rows = await page.locator('table tbody tr').all();
+  repaired.push('history');
+  return Promise.all(rows.map(async (row) => {
+    const cells = await row.locator('td').allInnerTexts();
+    const [actionType = '', reference, submittedAt = ''] = positions.map((i) => cells[i]?.trim());
+    if (!ActionTypeSchema.safeParse(actionType).success || reference === undefined || !/^\d{4}-\d{2}-\d{2}T/.test(submittedAt)) {
+      throw new PortalChangedError('the columns found for the submission history do not hold one');
+    }
+    return { actionType, reference, submittedAt };
+  }));
+}
 
 export async function createPortalAdapter(cfg: PortalConfig): Promise<PortalAdapter> {
   const browser = await chromium.launch();
@@ -105,32 +206,41 @@ export async function createPortalAdapter(cfg: PortalConfig): Promise<PortalAdap
     if (!response?.ok()) throw new Error(`portal returned ${response?.status()} for ${path}`);
   }
 
-  async function prepareSubmission(payload: Payload): Promise<PreparedSubmission> {
+  async function prepareSubmission(payload: Payload, onRepair: OnRepair = () => {}): Promise<PreparedSubmission> {
     if (payload.type === 'WRITE_OFF') throw new Error('write-offs are posted on the terminal, not the portal');
+    const wanted = formFields(payload);
     const page = await context.newPage();
     try {
       await openClaim(page, payload.claimId);
-      const form = payload.type === 'APPEAL' ? ui.appealForm(page) : ui.correctionForm(page);
-      if (payload.type === 'APPEAL') {
-        await ui.letter(page).fill(payload.letter);
-      } else {
-        for (const [name, value] of Object.entries(payload.fields)) {
-          const label = CORRECTION_LABELS[name];
-          if (!label) throw new Error(`no portal field for ${name}`);
-          await form.getByLabel(label).fill(value);
+      const { page: formName, button } = FORMS[payload.type];
+      const submitButton = page.getByRole('button', { name: button, exact: true });
+      const form = page.locator('form', { has: submitButton });
+      if ((await form.count()) !== 1) throw new PortalChangedError(`the "${button}" button is not on the page`);
+
+      const at = await resolve(form, formName, [...wanted, REFERENCE].map(({ field, kind, meaning, label }) =>
+        ({ field, kind, meaning, known: form.getByLabel(label, { exact: true }) })), cfg.model, onRepair);
+
+      const referenceInput = at.get('reference')!.locator;
+      for (const { field, value } of wanted) await at.get(field)!.locator.fill(value);
+
+      /** What the click sends is what the form holds, not what was meant to be typed. */
+      async function readBack(expected: [Locator, string][]) {
+        for (const [input, value] of expected) {
+          if ((await input.inputValue()) !== value) throw new NotSentError('the form does not hold what was typed');
         }
       }
+      const filled = wanted.map(({ field, value }): [Locator, string] => [at.get(field)!.locator, value]);
       // Fail here, before anything is recorded, if the form is not as expected.
-      await form.getByLabel('Reference').waitFor();
-      await form.getByRole('button').waitFor();
+      await readBack(filled);
 
       return {
-        async send(reference) {
+        async send(value) {
           let post: Awaited<ReturnType<typeof sendOnce>> | undefined;
           try {
-            await form.getByLabel('Reference').fill(reference);
+            await referenceInput.fill(value);
+            await readBack([...filled, [referenceInput, value]]);
             post = await sendOnce(page);
-            const [response] = await Promise.all([page.waitForNavigation(), form.getByRole('button').click()]);
+            const [response] = await Promise.all([page.waitForNavigation(), submitButton.click()]);
             if (post.turnedAway()) throw new NotSentError('the portal asked to sign in');
             if (!response?.ok()) throw new Error('submission was not confirmed by the portal');
           } catch (e) {
@@ -147,39 +257,47 @@ export async function createPortalAdapter(cfg: PortalConfig): Promise<PortalAdap
   }
 
   return {
-    readClaim: (claimId) =>
+    readClaim: (claimId, onRepair = () => {}) =>
       withPage(async (page) => {
         await openClaim(page, claimId);
-        const screenshotSha256 = await saveMaskedScreenshot(page, cfg.screenshotDir);
-        const history = [];
-        for (const row of await page.locator('#history tbody tr').all()) {
-          const [actionType, reference, submittedAt] = await row.locator('td').allInnerTexts();
-          history.push({ actionType, reference, submittedAt });
+        const repaired: string[] = [];
+        const headers = page.locator('#history thead th');
+        const onClaimPage = await resolve(page, 'claim', [
+          ...needs(page, CLAIM_FIELDS),
+          ...Object.entries(HISTORY_COLUMNS).map(([field, meaning], i): Need =>
+            ({ field, meaning, kind: 'column', known: headers.nth(i) })),
+        ], cfg.model, onRepair);
+        const read = await values(onClaimPage, CLAIM_FIELDS, repaired, claimId);
+        if ((repaired.includes('dob') || repaired.includes('serviceDate')) && !(read.dob! < read.serviceDate!)) {
+          throw new PortalChangedError('the birth date found is not before the date of service');
         }
+        // Taken once the patient fields are known, so that they can be blacked out.
+        const screenshotSha256 = await saveMaskedScreenshot(
+          page, cfg.screenshotDir, PATIENT_FIELDS.map((field) => onClaimPage.get(field)!.locator));
+        const history = await readHistory(page, onClaimPage, repaired);
         const claim = {
-          claimId: await field(page, 'claimId'),
-          status: await field(page, 'status'),
-          patient: {
-            name: await field(page, 'name'), dob: await field(page, 'dob'),
-            ssn: await field(page, 'ssn'), memberId: await field(page, 'memberId'),
-          },
-          serviceDate: await field(page, 'serviceDate'),
-          procedureCodes: list(await field(page, 'procedureCodes')),
-          diagnosisCodes: list(await field(page, 'diagnosisCodes')),
-          billedAmountCents: Math.round(Number((await field(page, 'billedAmount')).replace(/[$,]/g, '')) * 100),
+          claimId: read.claimId,
+          status: read.status,
+          patient: { name: read.name, dob: read.dob, ssn: read.ssn, memberId: read.memberId },
+          serviceDate: read.serviceDate,
+          procedureCodes: list(read.procedureCodes!),
+          diagnosisCodes: list(read.diagnosisCodes!),
+          billedAmountCents: Math.round(Number(read.billedAmount!.replace(/[$,]/g, '')) * 100),
           denial: null as unknown,
           history,
         };
         if (claim.status === 'DENIED') {
           const eob = await visit(page, `/claims/${encodeURIComponent(claimId)}/eob`);
           if (!eob?.ok()) throw new Error(`portal returned ${eob?.status()} for the EOB of ${claimId}`);
+          const found = await resolve(page, 'eob', needs(page, EOB_FIELDS), cfg.model, onRepair);
+          const denial = await values(found, EOB_FIELDS, repaired);
           claim.denial = {
-            codes: list(await field(page, 'codes')),
-            remarkCodes: list(await field(page, 'remarkCodes')),
-            remarkText: await field(page, 'remarkText'),
+            codes: list(denial.codes!),
+            remarkCodes: list(denial.remarkCodes!),
+            remarkText: denial.remarkText,
           };
         }
-        return { claim: ClaimSchema.parse(claim), screenshotSha256 };
+        return { claim: ClaimSchema.parse(claim), screenshotSha256, repaired };
       }),
 
     prepareSubmission,

@@ -23,6 +23,8 @@ beforeAll(async () => {
   portal = await createPortalAdapter({
     baseUrl: 'http://127.0.0.1:3001', username: 'biller', password: 'demo-pass',
     totpSecret: 'JBSWY3DPEHPK3PXP', screenshotDir: shots,
+    // Reads the portal in either variant: a changed page is located from the recordings.
+    model: createReplayClient(fileURLToPath(new URL('../packages/adapters/fixtures/replay', import.meta.url))),
   });
 });
 afterAll(async () => { await portal?.close(); await browser?.close(); });
@@ -38,6 +40,8 @@ const current = () => page.locator('[aria-current="step"]').innerText();
 
 test('CLM-1007: start, approve, completed, one appeal in the portal', async () => {
   await startJob('CLM-1007');
+  const warned = await page.getByText('Claude located these values').count();
+  expect(warned).toBe(process.env.PORTAL_VARIANT === 'chaos' ? 1 : 0);
   await page.screenshot({ path: join(shots, 'approval.png'), fullPage: true });
   expect(await history('CLM-1007')).toHaveLength(0);
   await page.getByRole('button', { name: 'Approve and execute' }).click();

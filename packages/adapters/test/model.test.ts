@@ -75,3 +75,11 @@ test('live screen calls use claude-haiku-5-5, effort low and no fallbacks', asyn
   expect(sent).not.toHaveProperty('fallbacks');
   expect(sent).not.toHaveProperty('betas');
 });
+
+test('live selector repairs use sonnet with the refusal fallback', async () => {
+  const { parse, client } = fakeSdk(() => ({ stop_reason: 'end_turn', model: 'claude-sonnet-5-6', parsed_output: { answer: 'y' } }));
+  await client.run({ ...request, step: 'selectors' });
+  expect(parse.mock.calls[0]![0]).toMatchObject({
+    model: 'claude-sonnet-5-6', fallbacks: 'default', betas: ['server-side-fallback-2026-07-01'], output_config: { effort: 'medium' },
+  });
+});

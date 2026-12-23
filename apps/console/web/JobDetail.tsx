@@ -27,6 +27,23 @@ const PROPOSAL = {
   WRITE_OFF: { heading: 'Write-off to be posted', warning: 'Approving writes off this amount on the clearinghouse.' },
 };
 
+const FIELD_NAMES: Record<string, string> = {
+  claimId: 'claim number', status: 'status', name: 'patient name', dob: 'birth date', ssn: 'social security number',
+  memberId: 'member ID', serviceDate: 'date of service', procedureCodes: 'procedure codes',
+  diagnosisCodes: 'diagnosis codes', billedAmount: 'billed amount', codes: 'denial codes', remarkCodes: 'remark codes',
+  remarkText: 'payer remarks', history: 'submission history',
+};
+
+function Repaired({ fields }: { fields: string[] }) {
+  if (fields.length === 0) return null;
+  const names = fields.map((f) => FIELD_NAMES[f] ?? f).join(', ');
+  return (
+    <p className="reason">
+      {`The portal's pages have changed. Claude located these values, so check them on the payer's portal before approving: ${names}.`}
+    </p>
+  );
+}
+
 function Proposal({ payload }: { payload: Payload }) {
   return (
     <article className="sheet">
@@ -113,6 +130,7 @@ export function JobDetail({ detail }: { detail: Detail }) {
       <h2>{job.claimId}</h2>
       <Route detail={detail} />
       {job.reason && <p className="reason">{job.reason}</p>}
+      <Repaired fields={job.data?.repaired ?? []} />
       {approval && (
         <div className="decision">
           <Proposal payload={approval.payload} />

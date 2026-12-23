@@ -8,8 +8,8 @@ import { loadSeed } from '../apps/mock-payer-portal/src/seed.ts';
 const root = new URL('../packages/adapters/fixtures/replay/', import.meta.url);
 const claims = loadSeed().claims;
 for (const step of readdirSync(root)) {
-  // Screen recordings are named by the hash of the screen itself; `pnpm fixtures:record` remakes them.
-  if (step === 'screen') continue;
+  // These are named by the hash of the screen or page labels; `pnpm fixtures:record` remakes them.
+  if (step === 'screen' || step === 'selectors') continue;
   for (const name of readdirSync(new URL(`${step}/`, root))) {
     const file = new URL(`${step}/${name}`, root);
     const claimId = name.replace('.json', '');

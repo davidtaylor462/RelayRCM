@@ -1,7 +1,7 @@
 import { NotSentError, type PreparedSubmission } from '@relayrcm/adapters';
 import { claimHash, ClaimSchema, hashOf, type ActionType } from '@relayrcm/domain';
 import { AlreadySubmittedError, type LeasedJob, type StepHandler, type StepResult } from '@relayrcm/orchestrator';
-import { isForAPerson, screenAudit } from './terminal.ts';
+import { isForAPerson, repairAudit, screenAudit } from './terminal.ts';
 import type { HandlerDeps } from './types.ts';
 
 const review = (reason: string): StepResult => ({ kind: 'next', to: 'NEEDS_REVIEW', reason });
@@ -17,7 +17,7 @@ export const executeCommit = (deps: HandlerDeps): StepHandler => {
       const record = await terminal.readRecord(ClaimSchema.parse(job.data.claim), screenAudit(deps, job));
       found = record.adjustments.some((a) => a.reference === reference);
     } else {
-      const { claim, screenshotSha256 } = await portal.readClaim(job.claimId);
+      const { claim, screenshotSha256 } = await portal.readClaim(job.claimId, repairAudit(deps, job));
       found = claim.history.some((h) => h.reference === reference);
       screenshot = screenshotSha256;
     }
@@ -63,7 +63,7 @@ export const executeCommit = (deps: HandlerDeps): StepHandler => {
     if (!approval || approval.status !== 'APPROVED') return review('no approval on record');
     if (hashOf(approval.payload) !== approval.payloadHash) return review('payload does not match what was approved');
 
-    const { claim } = await portal.readClaim(job.claimId);
+    const { claim } = await portal.readClaim(job.claimId, repairAudit(deps, job));
     const actionType: ActionType = approval.payload.type;
     if (claimHash(claim) !== approval.claimHash) return review('claim changed after it was approved');
     if (claim.history.some((h) => h.actionType === actionType)) {
@@ -78,7 +78,7 @@ export const executeCommit = (deps: HandlerDeps): StepHandler => {
       if (record.balanceCents !== payload.amountCents) return review('the balance changed after this write-off was approved');
       prepare = () => terminal.prepareAdjustment(claim, payload, screenAudit(deps, job));
     } else {
-      prepare = () => portal.prepareSubmission(payload);
+      prepare = () => portal.prepareSubmission(payload, repairAudit(deps, job));
     }
 
     // Everything that can fail without sending happens before the claim is marked as submitted.

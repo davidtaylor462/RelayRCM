@@ -124,6 +124,20 @@ Only an allowlist of fields is sent: denial codes, remark text, procedure and di
 - The terminal is the clearinghouse: it holds each claim's adjustments and is where a write-off is posted.
 - A write-off needs approval and follows the same submit-once rules as a portal submission.
 
+## Slice 3 decisions (2026-12-23)
+
+Approaches considered for a repair:
+
+1. **Repair each time (chosen).** Claude picks from a numbered list of elements, code verifies the pick, nothing is saved. A call on every changed page, but a bad repair cannot carry to the next claim.
+2. **Repair and remember.** Fewer calls, but a wrong repair that passed the checks keeps being used.
+3. **Repair with sign-off.** Safest, but jobs stall and the portal does not really heal itself.
+
+- Only labels and column headings are sent, never a field's value.
+- A picked value must have the right format, and its label must contain an expected word and be the only label on the page that does.
+- The submit button and the sign-in page are never repaired.
+- A history that cannot be identified is never read as empty: the job goes to review.
+- The operator is told when values were located by a repair.
+
 ## Slice 1 in detail
 
 **Mock billing record:** seeded corrected values and fake clinical summaries, read by the worker.

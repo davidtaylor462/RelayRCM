@@ -108,3 +108,27 @@ test('the route includes Checking the terminal', async () => {
   await approveButton();
   expect(screen.getByText('Checking the terminal')).toBeTruthy();
 });
+
+function repairedServer(repaired: string[]) {
+  vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
+    const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
+    if (path === '/api/meta') return json({ mode: 'replay', claimIds: ['CLM-1007'] });
+    if (path === '/api/jobs' && !init) return json([job]);
+    return json({ job: { ...job, data: { repaired } }, timeline: [], approval });
+  }));
+}
+
+test('a repaired read warns the operator and names the values', async () => {
+  repairedServer(['billedAmount', 'dob', 'history']);
+  render(<App />);
+  await approveButton();
+  expect(screen.getByText(/Claude located these values/).textContent).toBe(
+    "The portal's pages have changed. Claude located these values, so check them on the payer's portal before approving: billed amount, birth date, submission history.");
+});
+
+test('an ordinary read shows no warning', async () => {
+  repairedServer([]);
+  render(<App />);
+  await approveButton();
+  expect(screen.queryByText(/Claude located/)).toBeNull();
+});

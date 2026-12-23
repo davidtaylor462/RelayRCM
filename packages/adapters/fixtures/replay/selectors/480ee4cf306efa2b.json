@@ -1,0 +1,16 @@
+{
+  "inputHash": "480ee4cf306efa2bd7718bc90efe729450543bcf6725899d1b1706ace6638a58",
+  "handWritten": true,
+  "output": {
+    "picks": [
+      {
+        "field": "letter",
+        "index": 0
+      },
+      {
+        "field": "reference",
+        "index": 1
+      }
+    ]
+  }
+}

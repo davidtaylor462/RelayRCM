@@ -5,6 +5,7 @@ import { createLiveClient } from '../packages/adapters/src/model/live.ts';
 import { resolveModelMode } from '../packages/adapters/src/model/mode.ts';
 import { recordFixtures } from '../packages/adapters/src/model/record.ts';
 import { loadSeed } from '../apps/mock-payer-portal/src/seed.ts';
+import { recordRepairs } from './record-repairs.ts';
 import { recordScreens } from './record-screens.ts';
 
 if (resolveModelMode(process.env) !== 'live') {
@@ -22,4 +23,5 @@ const results = await recordFixtures({
 });
 for (const r of results) console.log(`${r.claimId}  ${r.step}: ${r.outcome}`);
 for (const r of await recordScreens({ client, dir })) console.log(`terminal screen for ${r.goal}: ${r.outcome}`);
+for (const r of await recordRepairs({ client, dir })) console.log(`changed portal, ${r.page}: ${r.outcome}`);
 console.log('\nNow run pnpm test: it shows whether the demo claims still end as the README says.');

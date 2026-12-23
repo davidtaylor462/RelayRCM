@@ -1,9 +1,9 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
-import { NotSentError, type ModelClient } from '../../../packages/adapters/src/index.ts';
+import { createPortalAdapter, NotSentError, type ModelClient } from '../../../packages/adapters/src/index.ts';
 import { createStore, type Store } from '../../../packages/orchestrator/src/index.ts';
 import { expireLeases, freshDatabase, truncate } from '../../../packages/orchestrator/test/db.ts';
 import { loadConfig } from '../src/config.ts';
-import { startWorld, type World } from './harness.ts';
+import { creds, startWorld, type World } from './harness.ts';
 
 let url: string;
 let store: Store;
@@ -237,4 +237,99 @@ test('an adjustment posted after approval stops the write-off', async () => {
   await world.drive();
   expect(await store.getJob(id)).toMatchObject({ state: 'NEEDS_REVIEW', reason: expect.stringContaining('adjustment') });
   expect(world.adjustments('CLM-1010')).toHaveLength(1);
+});
+
+async function chaos(portalVariant: 'chaos' | 'chaos-buttons' = 'chaos') {
+  await world.close();
+  world = await startWorld(store, { portalVariant });
+}
+const repairs = async (id: string) =>
+  (await store.getTimeline(id)).filter((e) => e.type === 'model_call' && (e.data as { step: string }).step === 'selectors');
+
+test.each(['CLM-1006', 'CLM-1007', 'CLM-1010'])('%s completes on a chaos portal', async (claimId) => {
+  await chaos();
+  const job = await run(claimId);
+  expect(job.state).toBe('AWAITING_APPROVAL');
+  expect(job.data.repaired).toEqual(expect.arrayContaining(['billedAmount', 'history']));
+  await world.approve(job.id);
+  await world.drive();
+  expect((await store.getJob(job.id))!.state).toBe('COMPLETED');
+  const submissions = claimId === 'CLM-1010' ? world.adjustments(claimId) : await world.history(claimId);
+  expect(submissions).toHaveLength(1);
+  expect((await repairs(job.id)).length).toBeGreaterThan(2);
+});
+
+test('a repaired amount that disagrees with the clearinghouse goes to review', async () => {
+  const portal = {
+    ...world.portal,
+    readClaim: async (id: string) => {
+      const read = await world.portal.readClaim(id);
+      return { ...read, repaired: ['billedAmount'], claim: { ...read.claim, billedAmountCents: 1 } };
+    },
+  };
+  const job = await run('CLM-1007', { portal });
+  expect(job).toMatchObject({ state: 'NEEDS_REVIEW', reason: expect.stringContaining('billed amount') });
+});
+
+test('a changed portal that cannot be repaired goes to review, not to a retry loop', async () => {
+  await chaos();
+  const model: ModelClient = { mode: 'replay', run: async () => ({ ok: false, reason: 'refusal' }) };
+  const portal = await createPortalAdapter({ baseUrl: world.baseUrl, ...creds, screenshotDir: world.screenshotDir, model });
+  try {
+    const job = await run('CLM-1007', { portal });
+    expect(job).toMatchObject({ state: 'NEEDS_REVIEW', reason: expect.stringContaining('repaired') });
+    expect((await store.getTimeline(job.id)).some((e) => e.type === 'retry')).toBe(false);
+    expect(await repairs(job.id)).toHaveLength(1);
+  } finally {
+    await portal.close();
+  }
+});
+
+test('a renamed button ends in review with nothing recorded or sent', async () => {
+  await chaos('chaos-buttons');
+  const job = await run('CLM-1007');
+  await world.approve(job.id);
+  await world.drive();
+  expect(await store.getJob(job.id)).toMatchObject({ state: 'NEEDS_REVIEW', reason: expect.stringContaining('Submit appeal') });
+  expect(await store.getSubmission('CLM-1007')).toBeNull();
+  expect(await world.history('CLM-1007')).toEqual([]);
+  expect((await store.getTimeline(job.id)).some((e) => e.type === 'retry')).toBe(false);
+});
+
+test.each([[1, 'NEEDS_REVIEW'], [184000, 'AWAITING_APPROVAL']] as const)(
+  'with an adjustment on file, a repaired amount of %i cents ends %s', async (billed, state) => {
+    await world.close();
+    world = await startWorld(store, { adjustments: { 'CLM-1007': [{ reference: 'OLD-1', amountCents: 500, reasonCode: 'CO-45' }] } });
+    const portal = {
+      ...world.portal,
+      readClaim: async (id: string) => {
+        const read = await world.portal.readClaim(id);
+        return { ...read, repaired: ['billedAmount'], claim: { ...read.claim, billedAmountCents: billed } };
+      },
+    };
+    expect((await run('CLM-1007', { portal })).state).toBe(state);
+  });
+
+test('a refused repair while preparing records nothing, so a later job can submit', async () => {
+  await chaos();
+  const model: ModelClient = {
+    mode: 'replay',
+    run: async (request) => (request.input as { page?: string }).page === 'appeal_form'
+      ? { ok: false, reason: 'refusal' } : world.model.run(request),
+  };
+  const portal = await createPortalAdapter({ baseUrl: world.baseUrl, ...creds, screenshotDir: world.screenshotDir, model });
+  try {
+    const first = await run('CLM-1007', { portal });
+    await world.approve(first.id);
+    await world.drive({ portal });
+    expect((await store.getJob(first.id))!.state).toBe('NEEDS_REVIEW');
+    expect(await store.getSubmission('CLM-1007')).toBeNull();
+  } finally {
+    await portal.close();
+  }
+  const second = await run('CLM-1007');
+  await world.approve(second.id);
+  await world.drive();
+  expect((await store.getJob(second.id))!.state).toBe('COMPLETED');
+  expect(await world.history('CLM-1007')).toHaveLength(1);
 });

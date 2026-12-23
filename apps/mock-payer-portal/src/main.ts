@@ -2,8 +2,10 @@ import { loadSeed } from './seed.ts';
 import { buildPortal } from './server.ts';
 
 const env = process.env;
+const variant = env.PORTAL_VARIANT === 'chaos' || env.PORTAL_VARIANT === 'chaos-buttons' ? env.PORTAL_VARIANT : 'standard';
 const app = buildPortal({
   seed: loadSeed().claims,
+  variant,
   username: env.PORTAL_USERNAME ?? 'biller',
   password: env.PORTAL_PASSWORD ?? 'demo-pass',
   totpSecret: env.PORTAL_TOTP_SECRET ?? 'JBSWY3DPEHPK3PXP',

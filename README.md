@@ -38,6 +38,19 @@ Start CLM-1010. The `down -v` matters: a claim that has had a submission is neve
 
 For a real host, set `TERMINAL_HOST_FINGERPRINT` (base64 SHA-256 of its public key). Without a fingerprint the worker refuses to connect, unless `TERMINAL_INSECURE_HOST_KEY=true` as it is here, because the mock makes a new key at every start.
 
+## When the portal changes
+
+Code finds everything on the portal by its own selectors. When one finds nothing, Claude is shown the page's labels, never its values, and says which label means what. Code checks the answer and uses it once; nothing is remembered. To see it, switch the portal to Chaos Mode, which renames the labels and removes the hooks:
+
+    docker compose down -v
+    PORTAL_VARIANT=chaos docker compose up -d --wait
+
+The console says which values Claude located, so check them on the portal before approving. The screenshot cannot show all of them: patient fields are blacked out and the denial is on another page. `PORTAL_VARIANT=chaos-buttons` also renames the submit buttons: those are never repaired, so an approved job goes to review and nothing is sent.
+
+What is checked: the label picked contains an expected word and is the only one on the page that does; each value has the right format; the claim number is the one asked for; the birth date is before the date of service; a billed amount agrees with the clearinghouse balance plus adjustments; and the history is read only when it is the one table on the page, under a history heading. A rename outside those words goes to review. A label can still satisfy every check and be wrong. And "labels" means what the page marks up as labels: a page that printed a patient's name where a label belongs would send it.
+
+Without an API key only the mock's own Chaos Mode can be repaired, because replay has recordings for those pages alone.
+
 ## Recorded or live
 
 Without a key the console says **Replay: recorded responses**. The answers in `packages/adapters/fixtures/replay/` are currently hand-written, not recorded from a model. For live calls:
@@ -45,12 +58,12 @@ Without a key the console says **Replay: recorded responses**. The answers in `p
     cp .env.example .env    # then set ANTHROPIC_API_KEY
     docker compose up -d --wait
 
-Live mode has not been run against the real API yet. To replace the hand-written answers with real ones (at most eleven calls, which cost money):
+Live mode has not been run against the real API yet. To replace the hand-written answers with real ones (at most fifteen calls, which cost money):
 
     pnpm fixtures:record
     pnpm test
 
-Only denial codes, remarks, procedure and diagnosis codes, amount, date of service, claim ID and the clinical summary are sent. The patient's name, birth date, SSN and member ID are stripped from free text first, in the common ways of writing them. It will not catch a nickname, a misspelling or an unusual format.
+For a changed portal page only its labels and column headings are sent. Otherwise only denial codes, remarks, procedure and diagnosis codes, amount, date of service, claim ID and the clinical summary are sent. The patient's name, birth date, SSN and member ID are stripped from free text first, in the common ways of writing them. It will not catch a nickname, a misspelling or an unusual format.
 
 ## Why a claim is not submitted twice
 
@@ -73,4 +86,4 @@ Code catches some wrong claim IDs, codes, amounts and dates in a drafted letter,
 
 ## Not built yet
 
-Self-healing selectors, pause for emailed or texted codes, Computer Use, OpenTelemetry, Kubernetes and Azure files. There are no user accounts: the console listens on localhost only.
+Pause for emailed or texted codes, Computer Use, OpenTelemetry, Kubernetes and Azure files. There are no user accounts: the console listens on localhost only.

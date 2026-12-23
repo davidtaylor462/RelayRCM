@@ -1,0 +1,60 @@
+{
+  "inputHash": "0d4e6fc353becb8e0afbc7c101d39901372ca8e1a5039d5b2eb68c43ef9163ad",
+  "handWritten": true,
+  "output": {
+    "picks": [
+      {
+        "field": "claimId",
+        "index": 0
+      },
+      {
+        "field": "status",
+        "index": 1
+      },
+      {
+        "field": "name",
+        "index": 2
+      },
+      {
+        "field": "dob",
+        "index": 3
+      },
+      {
+        "field": "ssn",
+        "index": 4
+      },
+      {
+        "field": "memberId",
+        "index": 5
+      },
+      {
+        "field": "serviceDate",
+        "index": 6
+      },
+      {
+        "field": "procedureCodes",
+        "index": 7
+      },
+      {
+        "field": "diagnosisCodes",
+        "index": 8
+      },
+      {
+        "field": "billedAmount",
+        "index": 9
+      },
+      {
+        "field": "historyType",
+        "index": 10
+      },
+      {
+        "field": "historyReference",
+        "index": 11
+      },
+      {
+        "field": "historySubmittedAt",
+        "index": 12
+      }
+    ]
+  }
+}

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createPortalAdapter, createReplayClient, createTerminalAdapter, loadBillingRecord, type ModelClient, type PortalAdapter } from '../../../packages/adapters/src/index.ts';
 import { runOnce, type Store } from '../../../packages/orchestrator/src/index.ts';
-import { buildPortal, loadSeed } from '../../mock-payer-portal/src/index.ts';
+import { buildPortal, loadSeed, type PortalOptions } from '../../mock-payer-portal/src/index.ts';
 import { buildTerminal, type TerminalOptions } from '../../mock-terminal/src/index.ts';
 import { createHandlers, type HandlerDeps } from '../src/handlers/index.ts';
 
@@ -12,16 +12,17 @@ export const creds = { username: 'biller', password: 'demo-pass', totpSecret: 'J
 export const fixturesDir = fileURLToPath(new URL('../../../packages/adapters/fixtures/replay', import.meta.url));
 
 /** A fresh portal and terminal, so each test counts only its own submissions. */
-export async function startWorld(store: Store, options: Pick<TerminalOptions, 'variant' | 'adjustments'> = {}) {
+export async function startWorld(store: Store, options: Pick<TerminalOptions, 'variant' | 'adjustments'> & { portalVariant?: PortalOptions['variant'] } = {}) {
+  const { portalVariant, ...terminalOptions } = options;
   const faults = { dropSubmitResponse: false };
-  const app = buildPortal({ seed: loadSeed().claims, ...creds, faults });
+  const app = buildPortal({ seed: loadSeed().claims, ...creds, faults, variant: portalVariant });
   const baseUrl = await app.listen({ host: '127.0.0.1', port: 0 });
   const screenshotDir = mkdtempSync(join(tmpdir(), 'relay-shots-'));
-  const portal: PortalAdapter = await createPortalAdapter({ baseUrl, ...creds, screenshotDir });
   const model: ModelClient = createReplayClient(fixturesDir);
+  const portal: PortalAdapter = await createPortalAdapter({ baseUrl, ...creds, screenshotDir, model });
 
   const terminalFaults: NonNullable<TerminalOptions['faults']> = {};
-  const clearinghouse = buildTerminal({ seed: loadSeed().claims, ...creds, faults: terminalFaults, ...options });
+  const clearinghouse = buildTerminal({ seed: loadSeed().claims, ...creds, faults: terminalFaults, ...terminalOptions });
   const { port, fingerprint } = await clearinghouse.listen(0);
   const terminal = createTerminalAdapter({
     host: '127.0.0.1', port, username: creds.username, password: creds.password,

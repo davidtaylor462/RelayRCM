@@ -113,3 +113,18 @@ test('dropped after F10 is confirmed, not reposted', async () => {
   expect(await state(id)).toBe('COMPLETED');
   expect(world.adjustments('CLM-1010')).toHaveLength(1);
 });
+
+test.each([
+  ['after_record', 'NEEDS_REVIEW', 0],
+  ['after_submit', 'COMPLETED', 1],
+] as const)('chaos portal: crash %s ends %s with %i submissions', async (point, end, count) => {
+  await world.close();
+  world = await startWorld(store, { portalVariant: 'chaos' });
+  const id = await approvedJob();
+  const fault = (p: FaultPoint) => { if (p === point) throw new SimulatedCrash(); };
+  await expect(world.drive({ fault })).rejects.toThrow(SimulatedCrash);
+  await expireLeases(url);
+  await world.drive();
+  expect(await state(id)).toBe(end);
+  expect(await world.history('CLM-1007')).toHaveLength(count);
+});

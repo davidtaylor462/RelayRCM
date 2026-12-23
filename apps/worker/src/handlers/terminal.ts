@@ -1,4 +1,4 @@
-import { TerminalClaimNotFoundError, UnknownScreenError, type OnScreen } from '@relayrcm/adapters';
+import { PortalChangedError, TerminalClaimNotFoundError, UnknownScreenError, type OnRepair, type OnScreen } from '@relayrcm/adapters';
 import { ClaimSchema } from '@relayrcm/domain';
 import type { LeasedJob, StepHandler } from '@relayrcm/orchestrator';
 import type { HandlerDeps } from './types.ts';
@@ -10,9 +10,14 @@ export const screenAudit = ({ store, model }: HandlerDeps, job: LeasedJob): OnSc
   await store.audit(job.id, 'model_call', { step: 'screen', mode: model.mode, input, result, accepted });
 };
 
-/** A screen nothing could read, or a missing claim, will not be better on a second try. */
+/** Records every time the model was asked to locate fields on a changed portal page. */
+export const repairAudit = ({ store, model }: HandlerDeps, job: LeasedJob): OnRepair => async ({ input, result, accepted, problem }) => {
+  await store.audit(job.id, 'model_call', { step: 'selectors', mode: model.mode, input, result, accepted, problem });
+};
+
+/** A screen or page nothing could read, or a missing claim, will not be better on a second try. */
 export const isForAPerson = (e: unknown): e is Error =>
-  e instanceof UnknownScreenError || e instanceof TerminalClaimNotFoundError;
+  e instanceof UnknownScreenError || e instanceof TerminalClaimNotFoundError || e instanceof PortalChangedError;
 
 export const queryTerminal = (deps: HandlerDeps): StepHandler => async (job) => {
   const claim = ClaimSchema.parse(job.data.claim);

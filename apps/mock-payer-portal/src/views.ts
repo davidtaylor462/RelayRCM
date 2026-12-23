@@ -20,48 +20,81 @@ export function loginPage(error?: string): string {
 <p><button type="submit">Sign in</button></p></form>`);
 }
 
-const money = (cents: number) => `$${(cents / 100).toFixed(2)}`;
-// data-field is what the portal adapter reads; data-pii is what it masks in screenshots.
-const item = (label: string, field: string, value: string, pii = false) =>
-  `<dt>${label}</dt><dd data-field="${field}"${pii ? ' data-pii' : ''}>${esc(value)}</dd>`;
+export type Variant = 'standard' | 'chaos' | 'chaos-buttons';
 
-export function claimPage(claim: Claim, corrections: Record<string, string>): string {
+/** [standard label, chaos label] */
+const LABELS = {
+  claimId: ['Claim ID', 'Claim number'],
+  status: ['Status', 'Claim state'],
+  name: ['Patient name', 'Member name'],
+  dob: ['Date of birth', 'Birth date'],
+  ssn: ['SSN', 'Social security no.'],
+  memberId: ['Member ID', 'Subscriber ID'],
+  serviceDate: ['Date of service', 'Service date'],
+  procedureCodes: ['Procedure codes', 'CPT codes'],
+  diagnosisCodes: ['Diagnosis codes', 'ICD-10 codes'],
+  billedAmount: ['Billed amount', 'Total charges'],
+  codes: ['Adjustment codes (CARC)', 'Reason codes'],
+  remarkCodes: ['Remark codes (RARC)', 'Supplemental codes'],
+  remarkText: ['Payer remarks', 'Payer notes'],
+  historyType: ['Type', 'Kind'],
+  historyReference: ['Reference', 'Confirmation'],
+  historySubmitted: ['Submitted', 'Received'],
+  letter: ['Appeal letter', 'Letter of appeal'],
+  reference: ['Reference', 'Tracking reference'],
+} as const;
+type LabelKey = keyof typeof LABELS;
+const labelFor = (variant: Variant) => (key: LabelKey) => LABELS[key][variant === 'standard' ? 0 : 1];
+
+const money = (cents: number) => `$${(cents / 100).toFixed(2)}`;
+
+/** data-field is what the portal adapter reads and data-pii what it masks. Chaos pages have neither. */
+const items = (variant: Variant) => (field: LabelKey, value: string, pii = false) => {
+  const hooks = variant === 'standard' ? ` data-field="${field}"${pii ? ' data-pii' : ''}` : '';
+  return `<dt>${labelFor(variant)(field)}</dt><dd${hooks}>${esc(value)}</dd>`;
+};
+
+/** `corrections` names the inputs of the correction form. */
+export function claimPage(claim: Claim, corrections: 'diagnosisCodes'[], variant: Variant = 'standard'): string {
+  const [t, item] = [labelFor(variant), items(variant)];
   const d = claim.denial;
   const rows = claim.history
     .map((h) => `<tr><td>${h.actionType}</td><td>${esc(h.reference)}</td><td>${h.submittedAt}</td></tr>`)
     .join('');
-  const fields = Object.entries(corrections)
-    .map(([name, label]) => `<label>${label} <input name="${name}"></label>`)
-    .join('');
+  const fields = corrections.map((name) => `<label>${t(name)} <input name="${name}"></label>`).join('');
+  const [send, correct] = variant === 'chaos-buttons'
+    ? ['Send appeal', 'Send correction']
+    : ['Submit appeal', 'Submit corrected claim'];
   return page(`Claim ${claim.claimId}`, `<dl>
-${item('Claim ID', 'claimId', claim.claimId)}
-${item('Status', 'status', claim.status)}
-${item('Patient name', 'name', claim.patient.name, true)}
-${item('Date of birth', 'dob', claim.patient.dob, true)}
-${item('SSN', 'ssn', claim.patient.ssn, true)}
-${item('Member ID', 'memberId', claim.patient.memberId, true)}
-${item('Date of service', 'serviceDate', claim.serviceDate)}
-${item('Procedure codes', 'procedureCodes', claim.procedureCodes.join(', '))}
-${item('Diagnosis codes', 'diagnosisCodes', claim.diagnosisCodes.join(', '))}
-${item('Billed amount', 'billedAmount', money(claim.billedAmountCents))}
+${item('claimId', claim.claimId)}
+${item('status', claim.status)}
+${item('name', claim.patient.name, true)}
+${item('dob', claim.patient.dob, true)}
+${item('ssn', claim.patient.ssn, true)}
+${item('memberId', claim.patient.memberId, true)}
+${item('serviceDate', claim.serviceDate)}
+${item('procedureCodes', claim.procedureCodes.join(', '))}
+${item('diagnosisCodes', claim.diagnosisCodes.join(', '))}
+${item('billedAmount', money(claim.billedAmountCents))}
 </dl>
 ${d ? `<p><a href="/claims/${claim.claimId}/eob">Explanation of Benefits</a></p>` : ''}
 <h2>Submission history</h2>
-<table id="history"><thead><tr><th>Type</th><th>Reference</th><th>Submitted</th></tr></thead><tbody>${rows}</tbody></table>
+<table${variant === 'standard' ? ' id="history"' : ''}><thead><tr><th>${t('historyType')}</th><th>${t('historyReference')}</th><th>${t('historySubmitted')}</th></tr></thead><tbody>${rows}</tbody></table>
 <h2>Corrected claim</h2>
 <form method="post" action="/claims/${claim.claimId}/corrections">${fields}
-<label>Reference <input name="reference"></label><p><button type="submit">Submit corrected claim</button></p></form>
+<label>${t('reference')} <input name="reference"></label><p><button type="submit">${correct}</button></p></form>
 <h2>Appeal</h2>
 <form method="post" action="/claims/${claim.claimId}/appeals">
-<label>Appeal letter <textarea name="letter"></textarea></label>
-<label>Reference <input name="reference"></label><p><button type="submit">Submit appeal</button></p></form>`);
+<label>${t('letter')} <textarea name="letter"></textarea></label>
+<label>${t('reference')} <input name="reference"></label><p><button type="submit">${send}</button></p></form>`);
 }
 
-export function eobPage(claim: Claim): string {
+export function eobPage(claim: Claim, variant: Variant = 'standard'): string {
+  const item = items(variant);
   const d = claim.denial!;
   return page(`EOB ${claim.claimId}`, `<dl>
-${item('Adjustment codes (CARC)', 'codes', d.codes.join(', '))}
-${item('Remark codes (RARC)', 'remarkCodes', d.remarkCodes.join(', '))}
-${item('Payer remarks', 'remarkText', d.remarkText)}
+${item('codes', d.codes.join(', '))}
+${item('remarkCodes', d.remarkCodes.join(', '))}
+${item('remarkText', d.remarkText)}
 </dl>`);
 }
