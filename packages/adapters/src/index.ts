@@ -7,3 +7,4 @@ export * from './model/replay.ts';
 export * from './letter.ts';
 export * from './triage.ts';
 export * from './model/mode.ts';
+export * from './model/record.ts';

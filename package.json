@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "db:up": "docker compose up -d --wait db",
     "fixtures:rehash": "tsx scripts/rehash-fixtures.ts",
+    "fixtures:record": "tsx --env-file-if-exists=.env scripts/record-fixtures.ts",
     "build:web": "vite build --config apps/console/vite.config.ts",
     "e2e": "vitest run --config e2e/vitest.config.ts"
   },

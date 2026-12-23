@@ -32,7 +32,10 @@ Without a key the console says **Replay: recorded responses**. The answers in `p
     cp .env.example .env    # then set ANTHROPIC_API_KEY
     docker compose up -d --wait
 
-Live mode has not been run against the real API yet.
+Live mode has not been run against the real API yet. To replace the hand-written answers with real ones (at most eight calls, which cost money):
+
+    pnpm fixtures:record
+    pnpm test
 
 Only denial codes, remarks, procedure and diagnosis codes, amount, date of service, claim ID and the clinical summary are sent. The patient's name, birth date, SSN and member ID are stripped from free text first, in the common ways of writing them. It will not catch a nickname, a misspelling or an unusual format.
 
