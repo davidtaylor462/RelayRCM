@@ -14,3 +14,6 @@ export * from './terminal/navigate.ts';
 export * from './submission.ts';
 export * from './terminal/adapter.ts';
 export * from './selectors/repair.ts';
+export * from './viewer.ts';
+export * from './model/computer.ts';
+export * from './deadline.ts';

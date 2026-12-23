@@ -190,3 +190,21 @@ test('the pause takes the place of the step that is waiting, not a step after th
   expect(steps).toEqual(['Queued', 'Waiting for a sign-in code', 'Checking the terminal', 'Analyzing the denial',
     'Waiting for approval', 'Submitting', 'Completed']);
 });
+
+test('an appeal shows the deadline and the page it was read from', async () => {
+  const sha = 'b'.repeat(64);
+  const withLetter = { ...job, data: { letter: { deadline: '2030-06-30', screenshotSha256: sha } } };
+  vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
+    const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
+    if (path === '/api/meta') return json({ mode: 'replay', claimIds: ['CLM-1007'] });
+    if (path === '/api/jobs' && !init) return json([withLetter]);
+    return json({ job: withLetter, timeline: [], approval });
+  }));
+  render(<App />);
+  await approveButton();
+  expect(screen.getByText(
+    'Appeal deadline: 2030-06-30. Claude read this from a picture of the denial letter, so check it against the page.')).toBeTruthy();
+  const page = screen.getByRole('img', { name: 'The letter page the deadline was read from' });
+  expect(page.getAttribute('src')).toBe(`/api/screenshots/${sha}`);
+  expect(page.closest('a')!.getAttribute('href')).toBe(`/api/screenshots/${sha}`);
+});

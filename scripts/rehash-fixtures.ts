@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { loadBillingRecord } from '../packages/adapters/src/billing.ts';
+import { letterInputHash } from '../packages/adapters/src/model/computer.ts';
 import { buildModelInput } from '../packages/adapters/src/redact.ts';
 import { hashOf } from '../packages/domain/src/index.ts';
 import { loadSeed } from '../apps/mock-payer-portal/src/seed.ts';
@@ -16,7 +17,9 @@ for (const step of readdirSync(root)) {
     const claim = claims.find((c) => c.claimId === claimId);
     if (!claim) throw new Error(`fixture for unknown claim ${claimId}`);
     const recording = JSON.parse(readFileSync(file, 'utf8'));
-    recording.inputHash = hashOf(buildModelInput(claim, loadBillingRecord(claimId)));
+    // A letter is read from pictures, so its recording is matched on the prompt and claim alone.
+    recording.inputHash = step === 'letter'
+      ? letterInputHash(claimId) : hashOf(buildModelInput(claim, loadBillingRecord(claimId)));
     writeFileSync(file, `${JSON.stringify(recording, null, 2)}\n`);
     console.log(`${step}/${name}`);
   }

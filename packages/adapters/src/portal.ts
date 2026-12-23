@@ -8,6 +8,7 @@ import { checkValue } from './selectors/checks.ts';
 import { PortalChangedError, type OnRepair } from './selectors/repair.ts';
 import { resolve, type Found, type Need } from './selectors/resolve.ts';
 import { NotSentError, type PreparedSubmission } from './submission.ts';
+import { openViewer, type Viewer } from './viewer.ts';
 
 export class ClaimNotFoundError extends Error {}
 /** The portal emailed a sign-in code. A person has to read it and pass it to completeSignIn. */
@@ -34,6 +35,8 @@ export interface PortalAdapter {
   prepareSubmission(payload: Payload, onRepair?: OnRepair): Promise<PreparedSubmission>;
   /** prepareSubmission and send in one call. */
   submit(payload: Payload, reference: string): Promise<void>;
+  /** The claim's denial letter in a viewer that can only be looked at, clicked and scrolled. Null if it has none. */
+  openLetter(claimId: string): Promise<Viewer | null>;
   signInStatus(challengeId: string): SignInStatus;
   /** Types an emailed code into the sign-in that is being held open. */
   completeSignIn(challengeId: string, code: string): Promise<'signed_in' | 'wrong' | 'locked' | 'gone'>;
@@ -372,6 +375,12 @@ export async function createPortalAdapter(cfg: PortalConfig): Promise<PortalAdap
       }),
 
     prepareSubmission,
+    async openLetter(claimId) {
+      // Signs in the usual way. The letter itself is only ever rendered in the locked-down context.
+      await withPage((page) => openClaim(page, claimId));
+      const url = new URL(`/claims/${encodeURIComponent(claimId)}/letters`, cfg.baseUrl).href;
+      return openViewer(browser, { url, session: await context.storageState(), screenshotDir: cfg.screenshotDir });
+    },
     completeSignIn,
     signInStatus: (challengeId) => (pending?.id === challengeId ? 'pending' : ended.get(challengeId) ?? 'gone'),
 

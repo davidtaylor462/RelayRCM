@@ -1,0 +1,27 @@
+{
+  "handWritten": true,
+  "inputHash": "070afcafd400a1e737591b2788e000b06af66373eb2db7e6ce6512053ad3e6a7",
+  "actions": [
+    {
+      "name": "screenshot",
+      "input": {}
+    },
+    {
+      "name": "left_click",
+      "input": {
+        "coordinate": [
+          940,
+          730
+        ]
+      }
+    },
+    {
+      "name": "screenshot",
+      "input": {}
+    }
+  ],
+  "output": {
+    "claimId": "CLM-1007",
+    "appealDeadline": "2030-06-30"
+  }
+}

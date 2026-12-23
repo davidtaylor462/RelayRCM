@@ -1,6 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import type { ModelClient, ModelRequest, ModelResult, ModelStep } from './client.ts';
+import { runLetterLoop, type ViewerModel } from './computer.ts';
 
 const sonnet = {
   model: 'claude-sonnet-5-6', effort: 'medium',
@@ -14,9 +15,10 @@ const SETTINGS: Record<ModelStep, { model: string; effort: 'low' | 'medium'; ext
   screen: { model: 'claude-haiku-5-5', effort: 'low', extra: {} },
 };
 
-export function createLiveClient(sdk: Anthropic = new Anthropic()): ModelClient {
+export function createLiveClient(sdk: Anthropic = new Anthropic()): ModelClient & ViewerModel {
   return {
     mode: 'live',
+    readLetter: (claimId, viewer) => runLetterLoop(sdk, claimId, viewer),
     async run<T>({ step, system, input, schema }: ModelRequest<T>): Promise<ModelResult<T>> {
       const { model, effort, extra } = SETTINGS[step];
       let response;

@@ -68,6 +68,9 @@ test('CLM-1007: start, approve, completed, one appeal in the portal', async () =
   expect(codesEntered).toBe(emailsCodes ? 1 : 0);
   const warned = await page.getByText('Claude located these values').count();
   expect(warned).toBe(process.env.PORTAL_VARIANT === 'chaos' ? 1 : 0);
+  // Read off the canvas by replayed clicks, made for real in the container.
+  await page.getByText('Appeal deadline: 2030-06-30.').waitFor();
+  await page.getByRole('img', { name: 'The letter page the deadline was read from' }).scrollIntoViewIfNeeded();
   await page.screenshot({ path: join(shots, 'approval.png'), fullPage: true });
   expect(await history('CLM-1007')).toHaveLength(0);
   await page.getByRole('button', { name: 'Approve and execute' }).click();

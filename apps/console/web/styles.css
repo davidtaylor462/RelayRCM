@@ -34,6 +34,8 @@ button { cursor: pointer; } button:disabled { opacity: 0.5; cursor: wait; }
 .code { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; max-width: 65ch; border-top: 8px double var(--red); padding-top: 0.75rem; }
 .code p { flex-basis: 100%; margin: 0; }
 .code input { font: inherit; color: inherit; width: 8ch; box-sizing: content-box; letter-spacing: 0.15em; border: 1px solid var(--ink); background: var(--paper); border-radius: 3px; padding: 0.45rem 0.8rem; }
+.letter-page { margin: 1.5rem 0; max-width: 65ch; display: grid; gap: 0.5rem; }
+.letter-page img { display: block; width: 100%; max-width: 30rem; border: 1px solid var(--rule); }
 .gate .approve { background: var(--red); border-color: var(--red); color: #fff; font-weight: 700; }
 [role='alert'] { color: var(--red); font-weight: 700; }
 section { margin-bottom: 2rem; }

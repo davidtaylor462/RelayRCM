@@ -108,7 +108,7 @@ Every call returns structured output checked against a Zod schema. A refusal, tr
 | Appeal letter draft | 1 | `claude-sonnet-5-6`, effort set explicitly, server-side refusal fallback on | Only for `APPEAL_MEDICAL_NECESSITY`. Returns letter text with placeholders. Invalid or refused goes to `NEEDS_REVIEW` |
 | Screen classification and keystrokes | 2 | `claude-haiku-5-5` | Code recognises known screens first; the model is asked only about an unrecognised navigation screen. Keys checked against an allowlist. The commit key `F10` is never accepted from the model, and the screen that commits must be recognised by code |
 | Selector repair | 3 | `claude-sonnet-5-6` | Deterministic selectors first. For a submit button, the repaired element must also match the expected role and name, or the job goes to `NEEDS_REVIEW` |
-| Canvas click | 5 | Current computer use toolset (`computer_toolset_20260801`, check the docs when building) | Read-only navigation, 5 actions, isolated container |
+| Canvas click | 5 | Current computer use toolset (`computer_toolset_20260801`, check the docs when building) | Read-only navigation, 5 actions, locked-down browser session |
 
 Confidence below 0.7 goes to `NEEDS_REVIEW`. The score is the model's own estimate, so it can only hold a job back, never skip approval.
 
@@ -150,6 +150,20 @@ Approaches considered for resuming a job paused on a sign-in code:
 - One sign-in is in progress at a time; every job that needs it waits for the same code.
 - After the portal refuses the code three times, the waiting jobs go to review. Nothing asks for a new code by itself.
 - Resuming after a submission was recorded only looks for it. It never sends.
+
+## Slice 5 decisions (2026-12-23)
+
+Approaches considered for a screen code cannot read:
+
+1. **Computer use (chosen).** Claude sees screenshots and chooses each click or scroll; code carries it out. Without a key the steps are hand-written, which shows the guardrails but not that Claude can do the task.
+2. **Claude points, code clicks.** Simpler, but not computer use.
+3. **Read only.** Safest, but breaks when the viewer's controls move.
+
+- The screen is the payer's letter viewer, drawn on a canvas. Before drafting an appeal, the job reads the appeal deadline on page 2.
+- A passed deadline sends the job to review. Otherwise the operator sees the date and the page it was read from.
+- Code cannot black out anything in a picture, so the mock letter holds no patient details. A real viewer could not be used this way without solving that.
+- A locked-down browser session inside the worker, not a separate container: weaker isolation, one service fewer.
+- 5 actions means clicks and scrolls; looking does not count.
 
 ## Slice 1 in detail
 

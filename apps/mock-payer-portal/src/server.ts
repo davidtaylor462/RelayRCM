@@ -1,13 +1,16 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import cookie from '@fastify/cookie';
 import formbody from '@fastify/formbody';
-import type { ActionType, Claim } from '@relayrcm/domain';
+import type { ActionType, Claim, Letter } from '@relayrcm/domain';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import * as OTPAuth from 'otpauth';
-import { claimPage, eobPage, loginPage, outboxPage, page, verifyPage, type Variant } from './views.ts';
+import { loadSeed } from './seed.ts';
+import { claimPage, eobPage, letterPage, loginPage, outboxPage, page, verifyPage, type Variant } from './views.ts';
 
 export type PortalOptions = {
   seed: Claim[];
+  /** Denial letters shown in the viewer. Defaults to the seed file's. */
+  letters?: Letter[];
   username: string;
   password: string;
   totpSecret: string;
@@ -112,6 +115,13 @@ export function buildPortal(opts: PortalOptions): FastifyInstance {
   app.get('/claims/:id/eob', guarded, (req, reply) => {
     const claim = find(req);
     return claim?.denial ? html(reply, eobPage(claim, opts.variant)) : notFound(reply);
+  });
+
+  const letters = opts.letters ?? loadSeed().letters;
+  app.get('/claims/:id/letters', guarded, (req, reply) => {
+    const claim = find(req);
+    const letter = claim && letters.find((l) => l.claimId === claim.claimId);
+    return letter ? html(reply, letterPage(letter.claimId, letter.appealDeadline)) : notFound(reply);
   });
 
   const submit = (actionType: ActionType) => (req: FastifyRequest, reply: FastifyReply) => {

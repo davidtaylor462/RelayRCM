@@ -2,7 +2,8 @@ import { NotSentError, type PreparedSubmission } from '@relayrcm/adapters';
 import { claimHash, ClaimSchema, hashOf, type ActionType } from '@relayrcm/domain';
 import { AlreadySubmittedError, type LeasedJob, type StepHandler, type StepResult } from '@relayrcm/orchestrator';
 import { isForAPerson, repairAudit, screenAudit } from './terminal.ts';
-import type { HandlerDeps } from './types.ts';
+import type { Letter } from './analyze.ts';
+import { today, type HandlerDeps } from './types.ts';
 
 const review = (reason: string): StepResult => ({ kind: 'next', to: 'NEEDS_REVIEW', reason });
 
@@ -62,6 +63,12 @@ export const executeCommit = (deps: HandlerDeps): StepHandler => {
     const approval = await store.getApproval(job.id);
     if (!approval || approval.status !== 'APPROVED') return review('no approval on record');
     if (hashOf(approval.payload) !== approval.payloadHash) return review('payload does not match what was approved');
+
+    // Approval can come long after the letter was read.
+    const letter = job.data.letter as Letter | undefined;
+    if (approval.payload.type === 'APPEAL' && letter && letter.deadline < today(deps)) {
+      return review(`the appeal deadline ${letter.deadline} has passed; nothing was sent`);
+    }
 
     const { claim } = await portal.readClaim(job.claimId, repairAudit(deps, job));
     const actionType: ActionType = approval.payload.type;

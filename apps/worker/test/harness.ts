@@ -13,10 +13,10 @@ export const fixturesDir = fileURLToPath(new URL('../../../packages/adapters/fix
 
 /** A fresh portal and terminal, so each test counts only its own submissions. */
 export async function startWorld(store: Store, options: Pick<TerminalOptions, 'variant' | 'adjustments'> &
-  { portalVariant?: PortalOptions['variant']; portalMfa?: PortalOptions['mfa'] } = {}) {
-  const { portalVariant, portalMfa, ...terminalOptions } = options;
+  { portalVariant?: PortalOptions['variant']; portalMfa?: PortalOptions['mfa']; letters?: PortalOptions['letters'] } = {}) {
+  const { portalVariant, portalMfa, letters, ...terminalOptions } = options;
   const faults: NonNullable<PortalOptions['faults']> = { dropSubmitResponse: false };
-  const app = buildPortal({ seed: loadSeed().claims, ...creds, faults, variant: portalVariant, mfa: portalMfa });
+  const app = buildPortal({ seed: loadSeed().claims, ...creds, faults, variant: portalVariant, mfa: portalMfa, letters });
   const baseUrl = await app.listen({ host: '127.0.0.1', port: 0 });
   const screenshotDir = mkdtempSync(join(tmpdir(), 'relay-shots-'));
   const model: ModelClient = createReplayClient(fixturesDir);
@@ -33,7 +33,7 @@ export async function startWorld(store: Store, options: Pick<TerminalOptions, 'v
 
   const drive = async (deps: Partial<HandlerDeps> = {}) => {
     const handlers = createHandlers({
-      store, portal, model, billing: loadBillingRecord,
+      store, portal, model, billing: loadBillingRecord, viewerModel: createReplayClient(fixturesDir),
       // The adapter reads screens with the same model as triage, so a test that swaps it swaps both.
       terminal: deps.model ? createTerminalAdapter({
         host: '127.0.0.1', port, username: creds.username, password: creds.password,

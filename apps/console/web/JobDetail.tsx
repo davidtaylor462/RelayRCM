@@ -48,6 +48,19 @@ function Repaired({ fields }: { fields: string[] }) {
   );
 }
 
+/** Shown with the proposal, because the deadline is part of what is being approved. */
+function Deadline({ letter }: { letter: { deadline: string; screenshotSha256: string } }) {
+  const src = `/api/screenshots/${letter.screenshotSha256}`;
+  return (
+    <figure className="letter-page">
+      <figcaption>
+        {`Appeal deadline: ${letter.deadline}. Claude read this from a picture of the denial letter, so check it against the page.`}
+      </figcaption>
+      <a href={src} target="_blank" rel="noreferrer"><img src={src} alt="The letter page the deadline was read from" /></a>
+    </figure>
+  );
+}
+
 function Proposal({ payload }: { payload: Payload }) {
   return (
     <article className="sheet">
@@ -185,6 +198,7 @@ export function JobDetail({ detail }: { detail: Detail }) {
           {job.state === 'AWAITING_APPROVAL' && <Gate approval={approval} />}
         </div>
       )}
+      {job.data?.letter && <Deadline letter={job.data.letter} />}
       <Facts detail={detail} />
       {shots.length > 0 && (
         <section>

@@ -36,6 +36,46 @@ export function outboxPage(codes: string[]): string {
   return page('Outbox (demo stand-in for email)', `<ul>${items}</ul>`);
 }
 
+/**
+ * The denial letter, drawn on a canvas the way an old document viewer does it: there is no text to read
+ * and no element to click. It holds no patient details, because nothing could black them out.
+ */
+export function letterPage(claimId: string, appealDeadline: string): string {
+  const pages = [
+    ['Northbridge Health Plan', 'Notice of claim denial', `Claim ${claimId}`,
+      'This claim was reviewed and could not be paid.', 'Appeal rights are on the next page.'],
+    ['Your right to appeal', `Claim ${claimId}`, `Appeal deadline: ${appealDeadline}`,
+      'Appeals received after this date are not reviewed.'],
+  ];
+  const data = JSON.stringify(pages).replace(/</g, '\\u003c');
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Letter</title>
+<style>body{margin:0}canvas{display:block}</style></head><body><canvas width="1024" height="768"></canvas>
+<script>
+const pages = ${data};
+const canvas = document.querySelector('canvas');
+const g = canvas.getContext('2d');
+let at = 0;
+const button = () => at === 0 ? { x: 880, label: 'Next page' } : { x: 24, label: 'Previous page' };
+function draw() {
+  g.fillStyle = '#fff'; g.fillRect(0, 0, 1024, 768);
+  g.fillStyle = '#000'; g.textBaseline = 'top';
+  pages[at].forEach((line, i) => { g.font = (i ? '22px' : 'bold 30px') + ' serif'; g.fillText(line, 80, 80 + i * 56); });
+  g.font = '15px sans-serif';
+  g.fillText('Page ' + (at + 1) + ' of ' + pages.length, 470, 722);
+  const b = button();
+  g.strokeRect(b.x, 710, 120, 40);
+  g.fillText(b.label, b.x + 12, 722);
+}
+const turn = (by) => { at = Math.min(pages.length - 1, Math.max(0, at + by)); draw(); };
+canvas.addEventListener('click', (e) => {
+  const b = button();
+  if (e.offsetX >= b.x && e.offsetX <= b.x + 120 && e.offsetY >= 710 && e.offsetY <= 750) turn(at === 0 ? 1 : -1);
+});
+canvas.addEventListener('wheel', (e) => { e.preventDefault(); turn(e.deltaY > 0 ? 1 : -1); }, { passive: false });
+draw();
+</script></body></html>`;
+}
+
 export type Variant = 'standard' | 'chaos' | 'chaos-buttons';
 
 /** [standard label, chaos label] */

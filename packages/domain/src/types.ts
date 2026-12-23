@@ -85,8 +85,13 @@ export const TerminalRecordSchema = z.object({
 });
 export type TerminalRecord = z.infer<typeof TerminalRecordSchema>;
 
+/** A denial letter the portal shows only as a picture. */
+export const LetterSchema = z.object({ claimId: z.string(), appealDeadline: isoDate });
+export type Letter = z.infer<typeof LetterSchema>;
+
 export const SeedSchema = z.object({
   claims: z.array(ClaimSchema),
   billing: z.array(BillingRecordSchema),
+  letters: z.array(LetterSchema),
 });
 export type Seed = z.infer<typeof SeedSchema>;

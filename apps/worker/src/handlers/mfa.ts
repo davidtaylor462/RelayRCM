@@ -2,7 +2,7 @@ import { MfaRequiredError } from '@relayrcm/adapters';
 import { unconfirmedNote, type StepHandler, type StepResult } from '@relayrcm/orchestrator';
 import type { HandlerDeps } from './types.ts';
 
-type Pause = { challengeId: string; resume: 'QUERY_PORTAL' | 'EXECUTE_COMMIT' };
+type Pause = { challengeId: string; resume: 'QUERY_PORTAL' | 'ANALYZE_DENIAL' | 'EXECUTE_COMMIT' };
 
 /** Turns a step that was asked for a sign-in code into a pause that remembers where to return. */
 export const pausing = (resume: Pause['resume'], step: StepHandler): StepHandler => async (job) => {

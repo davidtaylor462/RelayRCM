@@ -1,12 +1,40 @@
-import { buildModelInput, draftLetter, fillLetter, triage, type ModelInput, type ModelResult } from '@relayrcm/adapters';
-import { claimHash, ClaimSchema, PayloadSchema, TerminalRecordSchema, type Payload } from '@relayrcm/domain';
+import {
+  buildModelInput, draftLetter, fillLetter, readDeadline, triage, type ModelInput, type ModelResult, type Triage,
+} from '@relayrcm/adapters';
+import { claimHash, ClaimSchema, PayloadSchema, TerminalRecordSchema, type Claim, type Payload } from '@relayrcm/domain';
 import type { LeasedJob, StepHandler, StepResult } from '@relayrcm/orchestrator';
-import type { HandlerDeps } from './types.ts';
+import { today, type HandlerDeps } from './types.ts';
 
 const MIN_CONFIDENCE = 0.7;
 const review = (reason: string): StepResult => ({ kind: 'next', to: 'NEEDS_REVIEW', reason });
 
-export const analyzeDenial = ({ store, model, billing }: HandlerDeps): StepHandler => async (job) => {
+export type Letter = { deadline: string; screenshotSha256: string };
+
+/** Reads the appeal deadline off the denial letter. Returns what is wrong, if it cannot be appealed. */
+async function checkDeadline(deps: HandlerDeps, job: LeasedJob, claim: Claim): Promise<StepResult | null> {
+  const { store, portal, viewerModel } = deps;
+  let letter = job.data.letter as Letter | undefined;
+  if (!letter) {
+    const viewer = await portal.openLetter(claim.claimId);
+    if (!viewer) return review('the portal has no denial letter to take the appeal deadline from');
+    try {
+      const read = await readDeadline(viewerModel, viewer, claim);
+      const shown = read.ok ? read.screenshotSha256 : await viewer.lastScreenshot();
+      await store.audit(job.id, 'letter_read', {
+        mode: viewerModel.mode, actions: viewer.log, ...(read.ok ? { deadline: read.deadline } : { problem: read.problem }),
+      }, shown ?? undefined);
+      if (!read.ok) return review(read.problem);
+      letter = { deadline: read.deadline, screenshotSha256: read.screenshotSha256 };
+      await store.saveData(job, { letter });
+    } finally {
+      await viewer.close().catch(() => {});
+    }
+  }
+  return letter.deadline < today(deps) ? review(`the appeal deadline ${letter.deadline} has passed`) : null;
+}
+
+export const analyzeDenial = (deps: HandlerDeps): StepHandler => async (job) => {
+  const { store, model, billing } = deps;
   const claim = ClaimSchema.parse(job.data.claim);
   const approval = (payload: Payload): StepResult =>
     ({ kind: 'approval', payload, claimHash: claimHash(claim), data: { payload } });
@@ -30,11 +58,16 @@ export const analyzeDenial = ({ store, model, billing }: HandlerDeps): StepHandl
   const logCall = <T>(job: LeasedJob, step: string, sent: ModelInput, result: ModelResult<T>) =>
     store.audit(job.id, 'model_call', { step, mode: model.mode, input: sent, result });
 
-  const verdict = await triage(model, input);
-  await logCall(job, 'triage', input, verdict);
-  if (!verdict.ok) return review(`triage gave no usable answer (${verdict.reason})`);
-  const { recommendation, confidence, reason } = verdict.output;
-  await store.saveData(job, { triage: verdict.output });
+  // Kept from an earlier run of this step, which a sign-in code can interrupt.
+  let triaged = job.data.triage as Triage | undefined;
+  if (!triaged) {
+    const verdict = await triage(model, input);
+    await logCall(job, 'triage', input, verdict);
+    if (!verdict.ok) return review(`triage gave no usable answer (${verdict.reason})`);
+    triaged = verdict.output;
+    await store.saveData(job, { triage: triaged });
+  }
+  const { recommendation, confidence, reason } = triaged;
   if (confidence < MIN_CONFIDENCE) return review(`triage confidence ${confidence} is below ${MIN_CONFIDENCE}: ${reason}`);
 
   let payload: Payload;
@@ -51,6 +84,8 @@ export const analyzeDenial = ({ store, model, billing }: HandlerDeps): StepHandl
     payload = { type: 'CORRECTED_CLAIM', claimId: claim.claimId, fields: record.correctedFields };
   } else {
     if (!record?.clinicalSummary) return review('billing record has no clinical summary for an appeal');
+    const tooLate = await checkDeadline(deps, job, claim);
+    if (tooLate) return tooLate;
     const draft = await draftLetter(model, input);
     await logCall(job, 'appeal_letter', input, draft);
     if (!draft.ok) return review(`letter draft gave no usable answer (${draft.reason})`);

@@ -9,7 +9,11 @@ import type { Locator, Page } from 'playwright';
  */
 export async function saveMaskedScreenshot(page: Page, dir: string, located: Locator[] = []): Promise<string> {
   const mask = [page.locator('[data-pii]'), ...located];
-  const png = await page.screenshot({ fullPage: true, mask, maskColor: '#000000' });
+  return saveScreenshot(await page.screenshot({ fullPage: true, mask, maskColor: '#000000' }), dir);
+}
+
+/** For a picture already taken. Returns its hash, which names the file. */
+export async function saveScreenshot(png: Buffer, dir: string): Promise<string> {
   const sha = createHash('sha256').update(png).digest('hex');
   await mkdir(dir, { recursive: true });
   await writeFile(join(dir, `${sha}.png`), png);

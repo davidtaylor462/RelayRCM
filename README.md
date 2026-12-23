@@ -66,6 +66,21 @@ Start CLM-1007. The job stops at **Waiting for a sign-in code**. There is no rea
 - The worker holds the half-finished sign-in in memory. If it restarts, the next code you type is not used: a new one is emailed and the job says so. This also means only one worker can run in this mode.
 - After three wrong codes, the waiting jobs go to review.
 
+## A screen code cannot read
+
+The payer's denial letters are drawn on a canvas: there is no text to select and no element to click. Before drafting an appeal, Claude reads the appeal deadline there with computer use: it looks at screenshots and chooses where to click or scroll, and code carries it out. Start CLM-1007 to see it. The console shows the date beside the draft, with the page it was read from.
+
+What Claude can do there is fixed in code, whatever it asks for:
+
+- Look, left-click and scroll. No typing, keys or dragging.
+- At most 5 clicks and scrolls, and 8 turns.
+- One page, in a browser session of its own where every other request is blocked and WebRTC is removed, so clicks and script in the letter cannot send anything. DNS lookups were not checked. It runs inside the worker, not in a separate container.
+- What it reports has to name the right claim and be a real date after the date of service. A passed deadline goes to review, and is checked again before sending.
+
+Code cannot check that the date was read correctly, so compare it with the page before approving. Nor can it black anything out of a picture: whatever the viewer shows is sent to Claude. The mock letter holds no patient details, and a real viewer could not be used this way without solving that.
+
+Without a key, the clicks are replayed for real, but they and the date were written by hand, so replay reports that date whatever the screen shows. It demonstrates the limits, not that Claude can read the letter. Live mode has not been run.
+
 ## Recorded or live
 
 Without a key the console says **Replay: recorded responses**. The answers in `packages/adapters/fixtures/replay/` are currently hand-written, not recorded from a model. For live calls:
@@ -73,12 +88,12 @@ Without a key the console says **Replay: recorded responses**. The answers in `p
     cp .env.example .env    # then set ANTHROPIC_API_KEY
     docker compose up -d --wait
 
-Live mode has not been run against the real API yet. To replace the hand-written answers with real ones (at most fifteen calls, which cost money):
+Live mode has not been run against the real API yet. To replace the hand-written answers with real ones (at most fifteen calls, which cost money; the letter recording is not remade this way):
 
     pnpm fixtures:record
     pnpm test
 
-For a changed portal page only its labels and column headings are sent. Otherwise only denial codes, remarks, procedure and diagnosis codes, amount, date of service, claim ID and the clinical summary are sent. The patient's name, birth date, SSN and member ID are stripped from free text first, in the common ways of writing them. It will not catch a nickname, a misspelling or an unusual format.
+For the denial letter, screenshots of the viewer and the claim number are sent. For a changed portal page only its labels and column headings are sent. Otherwise only denial codes, remarks, procedure and diagnosis codes, amount, date of service, claim ID and the clinical summary are sent. The patient's name, birth date, SSN and member ID are stripped from free text first, in the common ways of writing them. It will not catch a nickname, a misspelling or an unusual format.
 
 ## Why a claim is not submitted twice
 
@@ -101,4 +116,4 @@ Code catches some wrong claim IDs, codes, amounts and dates in a drafted letter,
 
 ## Not built yet
 
-Texted codes, Computer Use, OpenTelemetry, Kubernetes and Azure files. There are no user accounts: the console listens on localhost only.
+Texted codes, OpenTelemetry, Kubernetes and Azure files. There are no user accounts: the console listens on localhost only.

@@ -255,5 +255,8 @@
       "correctedFields": null,
       "clinicalSummary": null
     }
+  ],
+  "letters": [
+    { "claimId": "CLM-1007", "appealDeadline": "2030-06-30" }
   ]
 }

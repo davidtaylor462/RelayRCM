@@ -19,7 +19,7 @@ const terminal = createTerminalAdapter({
   insecureHostKey: config.TERMINAL_INSECURE_HOST_KEY === 'true', model,
 });
 const handlers = createHandlers({
-  store, portal, terminal, model, billing: loadBillingRecord,
+  store, portal, terminal, model, viewerModel: model, billing: loadBillingRecord,
   fault: (point) => { if (point === config.CRASH_AT) process.kill(process.pid, 'SIGKILL'); },
 });
 
@@ -30,7 +30,8 @@ log.info({ mode: model.mode }, 'worker started');
 while (!stopping) {
   let worked = false;
   try {
-    worked = await runOnce(store, handlers);
+    // Reading a letter takes several model calls in one step.
+    worked = await runOnce(store, handlers, { timeoutMs: 180_000 });
     if (worked) log.info('step done');
   } catch (err) {
     log.error({ err }, 'worker loop error');
