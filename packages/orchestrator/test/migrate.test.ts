@@ -25,6 +25,7 @@ test('migrating a slice 1 database keeps its jobs', async () => {
   await store.migrate();
   expect(await store.listJobs()).toMatchObject([{ claimId: 'CLM-1', state: 'AWAITING_APPROVAL' }]);
   const index = await sqlOn(url, "SELECT indexdef FROM pg_indexes WHERE indexname = 'jobs_one_open_per_claim'");
-  expect(index.rows[0].indexdef).toContain('QUERY_TERMINAL');
+  expect(index.rows[0].indexdef).toContain('AWAITING_MFA');
+  expect((await sqlOn(url, 'SELECT mfa_code FROM jobs')).rows).toEqual([{ mfa_code: null }]);
   await store.close();
 });

@@ -6,14 +6,18 @@ const money = (cents: number) => `$${(cents / 100).toLocaleString('en-US', { min
 
 function Route({ detail }: { detail: Detail }) {
   const { job, timeline } = detail;
-  const exit = !ROUTE.includes(job.state);
+  // A pause is not a way off the route: it stands where the step that will carry on stands.
+  const paused: string | undefined = job.state === 'AWAITING_MFA' ? job.data?.mfa?.resume : undefined;
+  const at = paused ?? job.state;
+  const exit = !ROUTE.includes(at);
   const visited = new Set(['QUEUED', ...timeline.filter((e) => e.type === 'transition' || e.type === 'decision').map((e) => e.data.to)]);
   return (
     <ol className="route" aria-label="Progress">
       {ROUTE.map((state) => (
-        <li key={state} data-gate={state === 'AWAITING_APPROVAL' || undefined}
-          data-done={visited.has(state) || undefined} aria-current={state === job.state ? 'step' : undefined}>
-          {LABELS[state]}
+        <li key={state} data-gate={state === 'AWAITING_APPROVAL' || state === paused || undefined}
+          data-done={(visited.has(state) && state !== paused) || undefined}
+          aria-current={state === at ? 'step' : undefined}>
+          {LABELS[state === paused ? job.state : state]}
         </li>
       ))}
       {exit && <li data-exit aria-current="step">{LABELS[job.state]}</li>}
@@ -95,6 +99,45 @@ function Gate({ approval }: { approval: NonNullable<Detail['approval']> }) {
   );
 }
 
+function SignInCode({ jobId, challengeId }: { jobId: string; challengeId: string }) {
+  const [code, setCode] = useState('');
+  const [status, setStatus] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const busy = useRef(false);
+  const digits = code.trim();
+  const complete = /^\d{6}$/.test(digits);
+
+  async function send() {
+    if (busy.current || !complete) return;
+    busy.current = true;
+    setError(null);
+    try {
+      const res = await post(`/api/jobs/${jobId}/code`, { challengeId, code: digits });
+      if (res.ok) {
+        setCode('');
+        setStatus('Code sent. The worker is typing it in.');
+      } else if (res.status === 409) setError('That sign-in is no longer waiting. Reload and look again.');
+      else setError('The code was not sent. Try again.');
+    } catch {
+      setError('The console cannot be reached. Check that it is running, then try again.');
+    } finally {
+      busy.current = false;
+    }
+  }
+
+  return (
+    <form className="code" onSubmit={(e) => { e.preventDefault(); void send(); }}>
+      <p>The payer portal sent a sign-in code. Type it here.</p>
+      <label htmlFor="sign-in-code">Sign-in code</label>
+      <input id="sign-in-code" inputMode="numeric" autoComplete="one-time-code" value={code}
+        onChange={(e) => { setCode(e.target.value); setStatus(null); }} />
+      <button type="submit" disabled={!complete}>Send code</button>
+      {status && <p role="status">{status}</p>}
+      {error && <p role="alert">{error}</p>}
+    </form>
+  );
+}
+
 function Facts({ detail }: { detail: Detail }) {
   const claim = detail.job.data?.claim;
   if (!claim) return null;
@@ -130,6 +173,11 @@ export function JobDetail({ detail }: { detail: Detail }) {
       <h2>{job.claimId}</h2>
       <Route detail={detail} />
       {job.reason && <p className="reason">{job.reason}</p>}
+      {job.state === 'AWAITING_MFA' && job.data?.mfa && (
+        // Starts afresh each time the worker has acted on the job.
+        <SignInCode key={timeline.filter((e) => e.type === 'transition').length}
+          jobId={job.id} challengeId={job.data.mfa.challengeId} />
+      )}
       <Repaired fields={job.data?.repaired ?? []} />
       {approval && (
         <div className="decision">

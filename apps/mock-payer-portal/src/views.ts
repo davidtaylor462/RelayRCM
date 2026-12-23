@@ -11,13 +11,29 @@ dt{font-weight:bold}header{background:#235;color:#fff;padding:6px 10px}</style><
 <body><header>Northbridge Health Plan · Provider Portal (demo, fake data)</header><h1>${esc(title)}</h1>${body}</body></html>`;
 }
 
-export function loginPage(error?: string): string {
-  return page('Sign in', `${error ? `<p role="alert">${esc(error)}</p>` : ''}
+const alert = (error?: string) => (error ? `<p role="alert">${esc(error)}</p>` : '');
+
+/** With emailed codes the code is asked for on its own page, after the password. */
+export function loginPage(error?: string, mfa: 'totp' | 'code' = 'totp'): string {
+  const totp = mfa === 'totp' ? '\n<label>Authenticator code <input name="code" inputmode="numeric" autocomplete="off"></label>' : '';
+  return page('Sign in', `${alert(error)}
 <form method="post" action="/login">
 <label>Username <input name="username" autocomplete="off"></label>
-<label>Password <input name="password" type="password"></label>
-<label>Authenticator code <input name="code" inputmode="numeric" autocomplete="off"></label>
+<label>Password <input name="password" type="password"></label>${totp}
 <p><button type="submit">Sign in</button></p></form>`);
+}
+
+export function verifyPage(error?: string): string {
+  return page('Check your email', `${alert(error)}<p>We emailed you a six-digit code.</p>
+<form method="post" action="/verify">
+<label>Emailed code <input name="code" inputmode="numeric" autocomplete="off"></label>
+<p><button type="submit">Verify</button></p></form>`);
+}
+
+/** Stands in for the email inbox. A demo only: a real portal has no such page. */
+export function outboxPage(codes: string[]): string {
+  const items = codes.map((code) => `<li>Your sign-in code is <strong data-code>${code}</strong></li>`).join('');
+  return page('Outbox (demo stand-in for email)', `<ul>${items}</ul>`);
 }
 
 export type Variant = 'standard' | 'chaos' | 'chaos-buttons';

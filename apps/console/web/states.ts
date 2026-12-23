@@ -4,6 +4,7 @@ export const LABELS: Record<string, string> = {
   QUERY_TERMINAL: 'Checking the terminal',
   ANALYZE_DENIAL: 'Analyzing the denial',
   AWAITING_APPROVAL: 'Waiting for approval',
+  AWAITING_MFA: 'Waiting for a sign-in code',
   EXECUTE_COMMIT: 'Submitting',
   COMPLETED: 'Completed',
   REJECTED: 'Rejected',

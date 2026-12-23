@@ -6,6 +6,7 @@ const variant = env.PORTAL_VARIANT === 'chaos' || env.PORTAL_VARIANT === 'chaos-
 const app = buildPortal({
   seed: loadSeed().claims,
   variant,
+  mfa: env.PORTAL_MFA === 'code' ? 'code' : 'totp',
   username: env.PORTAL_USERNAME ?? 'biller',
   password: env.PORTAL_PASSWORD ?? 'demo-pass',
   totpSecret: env.PORTAL_TOTP_SECRET ?? 'JBSWY3DPEHPK3PXP',

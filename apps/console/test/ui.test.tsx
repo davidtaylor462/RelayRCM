@@ -132,3 +132,61 @@ test('an ordinary read shows no warning', async () => {
   await approveButton();
   expect(screen.queryByText(/Claude located/)).toBeNull();
 });
+
+function codeServer(codeStatus = 204) {
+  const waiting = { ...job, state: 'AWAITING_MFA', reason: 'the portal sent a sign-in code', data: { mfa: { challengeId: 'ch-on-screen', resume: 'QUERY_PORTAL' } } };
+  const fetch = vi.fn(async (path: string, init?: RequestInit) => {
+    const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
+    if (path === '/api/meta') return json({ mode: 'replay', claimIds: ['CLM-1007'] });
+    if (path === '/api/jobs' && !init) return json([waiting]);
+    if (path === '/api/jobs/j1') return json({ job: waiting, timeline: [], approval: null });
+    return new Response(codeStatus === 204 ? null : '{}', { status: codeStatus });
+  });
+  vi.stubGlobal('fetch', fetch);
+  return fetch;
+}
+const codeField = async () => (await screen.findByLabelText('Sign-in code')) as HTMLInputElement;
+const sendButton = () => screen.getByRole('button', { name: 'Send code' }) as HTMLButtonElement;
+const sent = (fetch: ReturnType<typeof codeServer>) => fetch.mock.calls.filter(([p]) => p.endsWith('/code'));
+
+test('a waiting job asks for the code and sends it once with the challenge on screen', async () => {
+  const fetch = codeServer();
+  render(<App />);
+  const field = await codeField();
+  expect(screen.getByText('The payer portal sent a sign-in code. Type it here.')).toBeTruthy();
+  expect(screen.getAllByText('Waiting for a sign-in code').length).toBeGreaterThan(0);
+  expect(field.autocomplete).toBe('one-time-code');
+  fireEvent.change(field, { target: { value: ' 482913 ' } });
+  fireEvent.click(sendButton());
+  fireEvent.click(sendButton());
+  await waitFor(() => expect(field.value).toBe(''));
+  fireEvent.click(sendButton());
+  expect(sent(fetch)).toHaveLength(1);
+  expect(sent(fetch)[0]![0]).toBe('/api/jobs/j1/code');
+  expect(JSON.parse(sent(fetch)[0]![1]!.body as string)).toEqual({ challengeId: 'ch-on-screen', code: '482913' });
+});
+
+test('the button is off until six digits are typed', async () => {
+  codeServer();
+  render(<App />);
+  const field = await codeField();
+  fireEvent.change(field, { target: { value: '4829' } });
+  expect(sendButton().disabled).toBe(true);
+});
+
+test('a code the server no longer expects asks the operator to reload', async () => {
+  codeServer(409);
+  render(<App />);
+  fireEvent.change(await codeField(), { target: { value: '482913' } });
+  fireEvent.click(sendButton());
+  expect(await screen.findByText('That sign-in is no longer waiting. Reload and look again.')).toBeTruthy();
+});
+
+test('the pause takes the place of the step that is waiting, not a step after the end', async () => {
+  codeServer();
+  render(<App />);
+  await codeField();
+  const steps = [...screen.getByRole('list', { name: 'Progress' }).children].map((li) => li.textContent);
+  expect(steps).toEqual(['Queued', 'Waiting for a sign-in code', 'Checking the terminal', 'Analyzing the denial',
+    'Waiting for approval', 'Submitting', 'Completed']);
+});

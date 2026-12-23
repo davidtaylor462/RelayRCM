@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { OpenJobExistsError, StaleApprovalError, type Store } from '@relayrcm/orchestrator';
+import { OpenJobExistsError, StaleApprovalError, StaleCodeError, type Store } from '@relayrcm/orchestrator';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { z } from 'zod';
 
@@ -10,6 +10,7 @@ export type ApiDeps = {
 
 const Id = z.object({ id: z.uuid() });
 const NewJob = z.object({ claimId: z.string() });
+const SignInCode = z.object({ challengeId: z.string(), code: z.string().regex(/^\d{6}$/) });
 const Decision = z.object({ decision: z.enum(['APPROVED', 'REJECTED']), payloadHash: z.string() });
 
 export function buildApi({ store, mode, screenshotDir, claimIds, allowedHosts }: ApiDeps): FastifyInstance {
@@ -29,6 +30,7 @@ export function buildApi({ store, mode, screenshotDir, claimIds, allowedHosts }:
     if (error instanceof z.ZodError) return reply.code(400).send({ error: 'invalid request' });
     if (error instanceof OpenJobExistsError) return reply.code(409).send({ error: 'this claim already has an open job' });
     if (error instanceof StaleApprovalError) return reply.code(409).send({ error: 'this proposal changed' });
+    if (error instanceof StaleCodeError) return reply.code(409).send({ error: 'that sign-in is no longer waiting' });
     const status = (error as { statusCode?: number }).statusCode ?? 500;
     if (status >= 500) console.error(error);
     return reply.code(status).send({ error: status >= 500 ? 'internal error' : (error as Error).message });
@@ -46,6 +48,12 @@ export function buildApi({ store, mode, screenshotDir, claimIds, allowedHosts }:
     const { claimId } = NewJob.parse(req.body);
     if (!claimIds.includes(claimId)) return reply.code(400).send({ error: 'unknown claim' });
     return reply.code(201).send(await store.createJob(claimId));
+  });
+  app.post('/api/jobs/:id/code', async (req, reply) => {
+    const { id } = Id.parse(req.params);
+    const { challengeId, code } = SignInCode.parse(req.body);
+    await store.submitCode(id, challengeId, code);
+    return reply.code(204).send();
   });
   app.post('/api/approvals/:id/decision', async (req, reply) => {
     const { id } = Id.parse(req.params);

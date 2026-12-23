@@ -8,11 +8,12 @@ export type ClaimStatus = z.infer<typeof ClaimStatusSchema>;
 
 export const JobStateSchema = z.enum([
   'QUEUED', 'QUERY_PORTAL', 'QUERY_TERMINAL', 'ANALYZE_DENIAL', 'AWAITING_APPROVAL', 'EXECUTE_COMMIT',
-  'COMPLETED', 'REJECTED', 'NEEDS_REVIEW', 'FAILED',
+  'AWAITING_MFA', 'COMPLETED', 'REJECTED', 'NEEDS_REVIEW', 'FAILED',
 ]);
 export type JobState = z.infer<typeof JobStateSchema>;
 export const OPEN_STATES: JobState[] = [
   'QUEUED', 'QUERY_PORTAL', 'QUERY_TERMINAL', 'ANALYZE_DENIAL', 'AWAITING_APPROVAL', 'EXECUTE_COMMIT',
+  'AWAITING_MFA',
 ];
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);

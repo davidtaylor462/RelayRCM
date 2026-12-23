@@ -18,7 +18,7 @@ button { cursor: pointer; } button:disabled { opacity: 0.5; cursor: wait; }
 .jobs { list-style: none; margin: 0; padding: 0; }
 .jobs button { width: 100%; display: flex; justify-content: space-between; gap: 0.5rem; text-align: left; border: 0; border-bottom: 1px solid var(--rule); border-radius: 0; background: none; }
 .jobs button[aria-current='true'] { background: var(--paper); box-shadow: inset 3px 0 0 var(--ink); }
-.jobs button[data-state='AWAITING_APPROVAL'] span { color: var(--red); font-weight: 700; }
+.jobs button[data-state='AWAITING_APPROVAL'] span, .jobs button[data-state='AWAITING_MFA'] span { color: var(--red); font-weight: 700; }
 .route { display: flex; flex-wrap: wrap; list-style: none; margin: 0 0 1.5rem; padding: 0; row-gap: 0.5rem; }
 .route li { flex: 1 1 7rem; padding: 0.6rem 0.5rem 0 0; border-top: 4px solid var(--rule); color: var(--soft); font-size: 0.875rem; }
 .route li[data-done] { border-color: var(--done); color: var(--ink); }
@@ -31,6 +31,9 @@ button { cursor: pointer; } button:disabled { opacity: 0.5; cursor: wait; }
 .letter { font-family: 'Source Serif 4', serif; font-size: 1.0625rem; line-height: 1.6; white-space: pre-wrap; max-width: 70ch; margin: 0; }
 .gate { flex: 1 1 14rem; position: sticky; top: 1rem; display: grid; gap: 0.6rem; border-top: 8px double var(--red); padding-top: 0.75rem; }
 .gate p { margin: 0; }
+.code { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; max-width: 65ch; border-top: 8px double var(--red); padding-top: 0.75rem; }
+.code p { flex-basis: 100%; margin: 0; }
+.code input { font: inherit; color: inherit; width: 8ch; box-sizing: content-box; letter-spacing: 0.15em; border: 1px solid var(--ink); background: var(--paper); border-radius: 3px; padding: 0.45rem 0.8rem; }
 .gate .approve { background: var(--red); border-color: var(--red); color: #fff; font-weight: 700; }
 [role='alert'] { color: var(--red); font-weight: 700; }
 section { margin-bottom: 2rem; }

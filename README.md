@@ -51,6 +51,21 @@ What is checked: the label picked contains an expected word and is the only one 
 
 Without an API key only the mock's own Chaos Mode can be repaired, because replay has recordings for those pages alone.
 
+## When the portal asks for a code
+
+The portal normally takes an authenticator code, which the worker generates itself. It can email a code instead, which only a person can read:
+
+    docker compose down -v
+    PORTAL_MFA=code docker compose up -d --wait
+
+Start CLM-1007. The job stops at **Waiting for a sign-in code**. There is no real email: open http://localhost:3001/outbox, a page that stands in for the inbox, and type the newest code into the console. The job carries on from where it stopped. If it had already recorded a submission, it only looks for it. Switch back with `PORTAL_MFA=totp docker compose up -d --wait`.
+
+- The code is stored until the worker takes it, then erased. It is not written to the audit log and is never sent to Claude.
+- One code is asked for at a time, and every job that needs the portal waits for it.
+- A code works for 10 minutes. A later one is refused, a new code is emailed, and you type that one.
+- The worker holds the half-finished sign-in in memory. If it restarts, the next code you type is not used: a new one is emailed and the job says so. This also means only one worker can run in this mode.
+- After three wrong codes, the waiting jobs go to review.
+
 ## Recorded or live
 
 Without a key the console says **Replay: recorded responses**. The answers in `packages/adapters/fixtures/replay/` are currently hand-written, not recorded from a model. For live calls:
@@ -86,4 +101,4 @@ Code catches some wrong claim IDs, codes, amounts and dates in a drafted letter,
 
 ## Not built yet
 
-Pause for emailed or texted codes, Computer Use, OpenTelemetry, Kubernetes and Azure files. There are no user accounts: the console listens on localhost only.
+Texted codes, Computer Use, OpenTelemetry, Kubernetes and Azure files. There are no user accounts: the console listens on localhost only.

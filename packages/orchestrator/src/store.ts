@@ -7,6 +7,7 @@ import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import pg from 'pg';
 import {
   AlreadySubmittedError, IllegalTransitionError, LeaseLostError, OpenJobExistsError, StaleApprovalError,
+  StaleCodeError,
 } from './errors.ts';
 import { approvalRequests, auditLogs, jobSteps, jobs, submissions } from './schema.ts';
 
@@ -25,10 +26,11 @@ export type StepRecord = { state: JobState; attempt: number; outcome: 'ok' | 'er
 /** Moves a worker may make. Leaving AWAITING_APPROVAL is only possible through decide(). */
 const ALLOWED: Partial<Record<JobState, JobState[]>> = {
   QUEUED: ['QUERY_PORTAL', 'FAILED', 'NEEDS_REVIEW'],
-  QUERY_PORTAL: ['QUERY_TERMINAL', 'COMPLETED', 'FAILED', 'NEEDS_REVIEW'],
+  QUERY_PORTAL: ['QUERY_TERMINAL', 'COMPLETED', 'FAILED', 'NEEDS_REVIEW', 'AWAITING_MFA'],
   QUERY_TERMINAL: ['ANALYZE_DENIAL', 'FAILED', 'NEEDS_REVIEW'],
   ANALYZE_DENIAL: ['AWAITING_APPROVAL', 'FAILED', 'NEEDS_REVIEW'],
-  EXECUTE_COMMIT: ['COMPLETED', 'NEEDS_REVIEW'],
+  EXECUTE_COMMIT: ['COMPLETED', 'NEEDS_REVIEW', 'AWAITING_MFA'],
+  AWAITING_MFA: ['AWAITING_MFA', 'QUERY_PORTAL', 'EXECUTE_COMMIT', 'NEEDS_REVIEW'],
 };
 
 export interface Store {
@@ -41,6 +43,12 @@ export interface Store {
   requestApproval(job: LeasedJob, req: { payload: Payload; claimHash: string; data?: object }): Promise<void>;
   decide(approvalId: string, payloadHash: string, decision: 'APPROVED' | 'REJECTED'): Promise<void>;
   recordSubmission(job: LeasedJob, actionType: ActionType): Promise<{ reference: string }>;
+  /** Hands a typed sign-in code to a job waiting on that challenge. */
+  submitCode(jobId: string, challengeId: string, code: string): Promise<void>;
+  /** Reads the code and erases it in one step. */
+  takeCode(job: LeasedJob): Promise<string | null>;
+  /** Lets every job waiting on a challenge look again at how it went. */
+  wakeWaiting(challengeId: string): Promise<void>;
   getSubmission(claimId: string): Promise<Submission | null>;
   confirmSubmission(reference: string): Promise<void>;
   audit(jobId: string, type: string, data: object, screenshotSha256?: string): Promise<void>;
@@ -84,6 +92,8 @@ export function createStore(databaseUrl: string): Store {
       leaseToken: null,
       leaseExpiresAt: null,
       updatedAt: sql`now()`,
+      // A code typed while the job stays paused is kept; one left over from a pause that ended is not.
+      ...(to === 'AWAITING_MFA' ? {} : { mfaCode: null }),
     }).where(and(holds(job), eq(jobs.state, job.state))).returning({ id: jobs.id });
     if (rows.length === 0) throw new LeaseLostError(job.id);
     await tx.insert(auditLogs).values({
@@ -111,7 +121,8 @@ export function createStore(databaseUrl: string): Store {
         .set({ leaseToken: token, leaseExpiresAt: fromNow(leaseMs), attempts: sql`${jobs.attempts} + 1` })
         .where(sql`${jobs.id} = (
           SELECT id FROM jobs
-          WHERE state IN ('QUEUED','QUERY_PORTAL','QUERY_TERMINAL','ANALYZE_DENIAL','EXECUTE_COMMIT')
+          WHERE (state IN ('QUEUED','QUERY_PORTAL','QUERY_TERMINAL','ANALYZE_DENIAL','EXECUTE_COMMIT')
+              OR (state = 'AWAITING_MFA' AND mfa_code IS NOT NULL))
             AND available_at <= now()
             AND (lease_expires_at IS NULL OR lease_expires_at < now())
           ORDER BY available_at, created_at
@@ -196,6 +207,42 @@ export function createStore(databaseUrl: string): Store {
         throw e;
       }
       return { reference };
+    },
+
+    async submitCode(jobId, challengeId, code) {
+      const saving = db.transaction(async (tx) => {
+        const rows = await tx.update(jobs)
+          .set({ mfaCode: code, availableAt: sql`now()`, updatedAt: sql`now()` })
+          .where(and(
+            eq(jobs.id, jobId),
+            eq(jobs.state, 'AWAITING_MFA'),
+            sql`${jobs.data}->'mfa'->>'challengeId' = ${challengeId}`,
+            sql`coalesce(${jobs.mfaCode}, '') = ''`,
+          )).returning({ id: jobs.id });
+        if (rows.length === 0) throw new StaleCodeError(jobId);
+        await tx.insert(auditLogs).values({ jobId, type: 'code_entered', data: {} });
+      });
+      await saving.catch((e) => {
+        if (e instanceof StaleCodeError) throw e;
+        // A database error quotes the values of the statement, and one of them is the code.
+        throw new Error('the sign-in code could not be saved');
+      });
+    },
+
+    takeCode: (job) =>
+      db.transaction(async (tx) => {
+        const [row] = await tx.select({ code: jobs.mfaCode }).from(jobs).where(holds(job)).for('update');
+        if (!row) throw new LeaseLostError(job.id);
+        await tx.update(jobs).set({ mfaCode: null }).where(eq(jobs.id, job.id));
+        return row.code;
+      }),
+
+    async wakeWaiting(challengeId) {
+      await db.update(jobs).set({ mfaCode: '', availableAt: sql`now()` }).where(and(
+        eq(jobs.state, 'AWAITING_MFA'),
+        sql`${jobs.data}->'mfa'->>'challengeId' = ${challengeId}`,
+        sql`${jobs.mfaCode} IS NULL`,
+      ));
     },
 
     async getSubmission(claimId) {

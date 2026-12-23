@@ -22,6 +22,13 @@
       "when": 1798017481923,
       "tag": "0002_terminal_state",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798035211176,
+      "tag": "0003_signin_code",
+      "breakpoints": true
     }
   ]
 }

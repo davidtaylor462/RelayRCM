@@ -9,6 +9,8 @@ export const jobs = pgTable('jobs', {
   state: text('state').notNull().default('QUEUED'),
   data: jsonb('data').notNull().default({}),
   reason: text('reason'),
+  /** A typed sign-in code, held only until the worker takes it. Empty means: look again. */
+  mfaCode: text('mfa_code'),
   attempts: integer('attempts').notNull().default(0),
   availableAt: time('available_at').notNull().defaultNow(),
   leaseToken: uuid('lease_token'),
@@ -17,7 +19,7 @@ export const jobs = pgTable('jobs', {
   updatedAt: time('updated_at').notNull().defaultNow(),
 }, (t) => [
   uniqueIndex('jobs_one_open_per_claim').on(t.claimId)
-    .where(sql`state IN ('QUEUED','QUERY_PORTAL','QUERY_TERMINAL','ANALYZE_DENIAL','AWAITING_APPROVAL','EXECUTE_COMMIT')`),
+    .where(sql`state IN ('QUEUED','QUERY_PORTAL','QUERY_TERMINAL','ANALYZE_DENIAL','AWAITING_APPROVAL','EXECUTE_COMMIT','AWAITING_MFA')`),
 ]);
 
 export const jobSteps = pgTable('job_steps', {

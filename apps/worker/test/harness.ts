@@ -12,10 +12,11 @@ export const creds = { username: 'biller', password: 'demo-pass', totpSecret: 'J
 export const fixturesDir = fileURLToPath(new URL('../../../packages/adapters/fixtures/replay', import.meta.url));
 
 /** A fresh portal and terminal, so each test counts only its own submissions. */
-export async function startWorld(store: Store, options: Pick<TerminalOptions, 'variant' | 'adjustments'> & { portalVariant?: PortalOptions['variant'] } = {}) {
-  const { portalVariant, ...terminalOptions } = options;
-  const faults = { dropSubmitResponse: false };
-  const app = buildPortal({ seed: loadSeed().claims, ...creds, faults, variant: portalVariant });
+export async function startWorld(store: Store, options: Pick<TerminalOptions, 'variant' | 'adjustments'> &
+  { portalVariant?: PortalOptions['variant']; portalMfa?: PortalOptions['mfa'] } = {}) {
+  const { portalVariant, portalMfa, ...terminalOptions } = options;
+  const faults: NonNullable<PortalOptions['faults']> = { dropSubmitResponse: false };
+  const app = buildPortal({ seed: loadSeed().claims, ...creds, faults, variant: portalVariant, mfa: portalMfa });
   const baseUrl = await app.listen({ host: '127.0.0.1', port: 0 });
   const screenshotDir = mkdtempSync(join(tmpdir(), 'relay-shots-'));
   const model: ModelClient = createReplayClient(fixturesDir);
@@ -47,9 +48,12 @@ export async function startWorld(store: Store, options: Pick<TerminalOptions, 'v
     const approval = (await store.getApproval(jobId))!;
     await store.decide(approval.id, approval.payloadHash, 'APPROVED');
   };
+  /** The codes emailed so far, newest first. */
+  const codes = async () =>
+    [...(await app.inject('/outbox')).body.matchAll(/data-code>(\d+)</g)].map((m) => m[1]!);
   const close = async () => { await portal.close(); await app.close(); await clearinghouse.close(); };
   return {
-    baseUrl, screenshotDir, portal, model, faults, drive, history, approve, close,
+    baseUrl, screenshotDir, portal, model, faults, codes, drive, history, approve, close,
     terminal, terminalFaults, adjustments, terminalPort: port, terminalFingerprint: fingerprint,
   };
 }

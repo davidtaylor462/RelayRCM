@@ -13,7 +13,7 @@ beforeEach(() => truncate(url));
 afterAll(() => store.close());
 
 const handlers = (h: StepHandler): Record<StepState, StepHandler> =>
-  ({ QUEUED: h, QUERY_PORTAL: h, QUERY_TERMINAL: h, ANALYZE_DENIAL: h, EXECUTE_COMMIT: h });
+  ({ QUEUED: h, QUERY_PORTAL: h, QUERY_TERMINAL: h, ANALYZE_DENIAL: h, AWAITING_MFA: h, EXECUTE_COMMIT: h });
 const fail: StepHandler = async () => { throw new Error('portal down'); };
 const next: StepHandler = async () => ({ kind: 'next', to: 'QUERY_PORTAL', data: { seen: true } });
 const opts = { backoffMs: [0, 0, 0] };
@@ -89,4 +89,30 @@ test('a lost lease abandons the job quietly', async () => {
   };
   await expect(runOnce(store, handlers(stolen))).resolves.toBe(true);
   expect((await state(job.id)).state).toBe('QUEUED');
+});
+
+test('giving up while waiting for a sign-in code ends NEEDS_REVIEW', async () => {
+  const job = await store.createJob('CLM-1');
+  await runOnce(store, handlers(next), opts);
+  await runOnce(store, handlers(async () => ({ kind: 'next', to: 'AWAITING_MFA', data: { mfa: { challengeId: 'ch-1' } } })), opts);
+  await store.submitCode(job.id, 'ch-1', '123456');
+  await runOnce(store, handlers(fail), { ...opts, maxAttempts: 1 });
+  expect((await state(job.id)).state).toBe('NEEDS_REVIEW');
+});
+
+test('giving up on a pause after a submission was recorded says to check for it', async () => {
+  const job = await store.createJob('CLM-1');
+  await runOnce(store, handlers(next), opts);
+  let reference = '';
+  await runOnce(store, handlers(async (leased) => {
+    ({ reference } = await store.recordSubmission(leased, 'APPEAL'));
+    return { kind: 'next', to: 'AWAITING_MFA', data: { mfa: { challengeId: 'ch-1' } } };
+  }), opts);
+  await store.submitCode(job.id, 'ch-1', '123456');
+  await runOnce(store, handlers(fail), { ...opts, maxAttempts: 1 });
+  const done = await state(job.id);
+  expect(done.state).toBe('NEEDS_REVIEW');
+  expect(done.reason).toContain('portal down');
+  expect(done.reason).toContain(reference);
+  expect(done.reason).toMatch(/check the payer's history/);
 });

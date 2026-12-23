@@ -138,6 +138,19 @@ Approaches considered for a repair:
 - A history that cannot be identified is never read as empty: the job goes to review.
 - The operator is told when values were located by a repair.
 
+## Slice 4 decisions (2026-12-23)
+
+Approaches considered for resuming a job paused on a sign-in code:
+
+1. **Keep the page open (chosen).** The job pauses, the worker holds the code page and does other work. No portal session is stored; a worker restart costs a second code.
+2. **Wait in place.** Simplest, but one unanswered code stalls every job.
+3. **Save the half-finished sign-in, encrypted.** Survives restarts, but the database holds something that can get into the portal.
+
+- Only a person types the code. It is never sent to Claude or logged, and is erased when taken for use.
+- One sign-in is in progress at a time; every job that needs it waits for the same code.
+- After the portal refuses the code three times, the waiting jobs go to review. Nothing asks for a new code by itself.
+- Resuming after a submission was recorded only looks for it. It never sends.
+
 ## Slice 1 in detail
 
 **Mock billing record:** seeded corrected values and fake clinical summaries, read by the worker.

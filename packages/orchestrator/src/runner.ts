@@ -2,7 +2,7 @@ import type { JobState, Payload } from '@relayrcm/domain';
 import { LeaseLostError } from './errors.ts';
 import type { LeasedJob, Store } from './store.ts';
 
-export type StepState = 'QUEUED' | 'QUERY_PORTAL' | 'QUERY_TERMINAL' | 'ANALYZE_DENIAL' | 'EXECUTE_COMMIT';
+export type StepState = 'QUEUED' | 'QUERY_PORTAL' | 'QUERY_TERMINAL' | 'ANALYZE_DENIAL' | 'AWAITING_MFA' | 'EXECUTE_COMMIT';
 export type StepResult =
   | { kind: 'next'; to: JobState; data?: object; reason?: string }
   | { kind: 'approval'; payload: Payload; claimHash: string; data?: object };
@@ -25,6 +25,16 @@ async function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
   }
 }
 
+/**
+ * For a reason shown to a person: says when something may already be at the other end,
+ * so that nobody files it a second time.
+ */
+export async function unconfirmedNote(store: Store, job: LeasedJob): Promise<string> {
+  const sent = await store.getSubmission(job.claimId);
+  if (!sent || sent.jobId !== job.id || sent.confirmedAt) return '';
+  return `; submission ${sent.reference} may already be filed, so check the payer's history before doing anything`;
+}
+
 /** Runs one step of one job. Returns false when no job was ready. */
 export async function runOnce(
   store: Store,
@@ -36,8 +46,9 @@ export async function runOnce(
   if (!job) return false;
 
   // The outcome of an interrupted submission may be unknown, so it is never called failed.
-  const giveUp = (why: string) =>
-    store.transition(job, job.state === 'EXECUTE_COMMIT' ? 'NEEDS_REVIEW' : 'FAILED', { reason: why });
+  const giveUp = async (why: string) =>
+    store.transition(job, job.state === 'EXECUTE_COMMIT' || job.state === 'AWAITING_MFA' ? 'NEEDS_REVIEW' : 'FAILED',
+      { reason: job.state === 'AWAITING_MFA' ? why + (await unconfirmedNote(store, job)) : why });
 
   const heartbeat = setInterval(() => void store.renewLease(job, leaseMs).catch(() => {}), leaseMs / 3);
   try {

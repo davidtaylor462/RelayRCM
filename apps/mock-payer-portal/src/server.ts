@@ -1,10 +1,10 @@
-import { randomUUID } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import cookie from '@fastify/cookie';
 import formbody from '@fastify/formbody';
 import type { ActionType, Claim } from '@relayrcm/domain';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import * as OTPAuth from 'otpauth';
-import { claimPage, eobPage, loginPage, page, type Variant } from './views.ts';
+import { claimPage, eobPage, loginPage, outboxPage, page, verifyPage, type Variant } from './views.ts';
 
 export type PortalOptions = {
   seed: Claim[];
@@ -13,6 +13,10 @@ export type PortalOptions = {
   totpSecret: string;
   /** chaos renames labels and drops the hooks; chaos-buttons renames the buttons too. */
   variant?: Variant;
+  /** totp asks for an authenticator code with the password; code emails one afterwards. */
+  mfa?: 'totp' | 'code';
+  /** How long an emailed code works. Defaults to 10 minutes. */
+  codeTtlMs?: number;
   /** Test switches. Read on every request, so a test can flip them while running. */
   faults?: { dropSubmitResponse?: boolean; expireSessions?: boolean; rejectLogins?: number; expireOn?: string; extraTable?: boolean };
 };
@@ -31,7 +35,14 @@ export function buildPortal(opts: PortalOptions): FastifyInstance {
     reply.code(status).type('text/html; charset=utf-8').send(body);
 
   app.get('/health', async () => ({ ok: true }));
-  app.get('/login', (_req, reply) => html(reply, loginPage()));
+  const mfa = opts.mfa ?? 'totp';
+  const signIn = (reply: FastifyReply) => {
+    const session = randomUUID();
+    sessions.add(session);
+    reply.setCookie('nhp_session', session, { path: '/', httpOnly: true, sameSite: 'strict' });
+    return reply.redirect('/welcome');
+  };
+  app.get('/login', (_req, reply) => html(reply, loginPage(undefined, mfa)));
   app.post('/login', (req, reply) => {
     const body = (req.body ?? {}) as Record<string, string>;
     const rejected = (opts.faults?.rejectLogins ?? 0) > 0;
@@ -40,13 +51,42 @@ export function buildPortal(opts: PortalOptions): FastifyInstance {
       !rejected &&
       body.username === opts.username &&
       body.password === opts.password &&
-      totp.validate({ token: body.code ?? '', window: 1 }) !== null;
-    if (!ok) return html(reply, loginPage('Sign in failed'), 401);
-    const session = randomUUID();
-    sessions.add(session);
-    reply.setCookie('nhp_session', session, { path: '/', httpOnly: true, sameSite: 'strict' });
-    return reply.redirect('/welcome');
+      (mfa === 'code' || totp.validate({ token: body.code ?? '', window: 1 }) !== null);
+    if (!ok) return html(reply, loginPage('Sign in failed', mfa), 401);
+    return mfa === 'code' ? sendCode(reply) : signIn(reply);
   });
+
+  const challenges = new Map<string, { code: string; expiresAt: number; wrong: number }>();
+  const outbox: string[] = [];
+  function sendCode(reply: FastifyReply) {
+    const id = randomUUID();
+    const code = String(randomInt(1_000_000)).padStart(6, '0');
+    challenges.set(id, { code, expiresAt: Date.now() + (opts.codeTtlMs ?? 600_000), wrong: 0 });
+    outbox.unshift(code);
+    reply.setCookie('nhp_pending', id, { path: '/', httpOnly: true, sameSite: 'strict' });
+    return reply.redirect('/verify');
+  }
+  if (mfa === 'code') {
+    app.get('/outbox', (_req, reply) => html(reply, outboxPage(outbox)));
+    app.get('/verify', (req, reply) =>
+      challenges.has(req.cookies.nhp_pending ?? '') ? html(reply, verifyPage()) : reply.redirect('/login'));
+    app.post('/verify', (req, reply) => {
+      const id = req.cookies.nhp_pending ?? '';
+      const challenge = challenges.get(id);
+      if (!challenge || Date.now() >= challenge.expiresAt) {
+        challenges.delete(id);
+        return reply.redirect('/login');
+      }
+      if ((req.body as Record<string, string> | undefined)?.code !== challenge.code) {
+        challenge.wrong += 1;
+        if (challenge.wrong < 3) return html(reply, verifyPage('That code was not accepted'), 401);
+        challenges.delete(id);
+        return reply.redirect('/login?locked=1');
+      }
+      challenges.delete(id);
+      return signIn(reply);
+    });
+  }
 
   const requireSession = async (req: FastifyRequest, reply: FastifyReply) => {
     const expireOn = opts.faults?.expireOn;

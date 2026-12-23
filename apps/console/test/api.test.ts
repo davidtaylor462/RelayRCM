@@ -93,3 +93,32 @@ test('screenshots are served by hash only', async () => {
   expect((await get('/api/screenshots/..%2F..%2Fetc%2Fpasswd')).statusCode).toBe(400);
   expect((await get(`/api/screenshots/${'b'.repeat(64)}`)).statusCode).toBe(404);
 });
+
+async function awaitingCode() {
+  const job = await store.createJob('CLM-1007');
+  await store.transition((await store.leaseNext(1000))!, 'QUERY_PORTAL');
+  await store.transition((await store.leaseNext(1000))!, 'AWAITING_MFA',
+    { data: { mfa: { challengeId: 'ch-1', resume: 'QUERY_PORTAL' } } });
+  return job.id;
+}
+
+test('a six-digit code is passed on once, and never returned', async () => {
+  const id = await awaitingCode();
+  const send = () => post(`/api/jobs/${id}/code`, { challengeId: 'ch-1', code: '482913' });
+  expect((await send()).statusCode).toBe(204);
+  expect((await send()).statusCode).toBe(409);
+  expect((await get(`/api/jobs/${id}`)).body).not.toContain('"482913"');
+  expect(await store.takeCode((await store.leaseNext(1000))!)).toBe('482913');
+});
+
+test.each(['12345', '1234567', 'abcdef', ''])('the code %j is refused', async (code) => {
+  const id = await awaitingCode();
+  expect((await post(`/api/jobs/${id}/code`, { challengeId: 'ch-1', code })).statusCode).toBe(400);
+  expect(await store.leaseNext(1000)).toBeNull();
+});
+
+test('a code from another origin is refused', async () => {
+  const id = await awaitingCode();
+  const res = await post(`/api/jobs/${id}/code`, { challengeId: 'ch-1', code: '482913' }, { origin: 'http://evil.test' });
+  expect(res.statusCode).toBe(403);
+});

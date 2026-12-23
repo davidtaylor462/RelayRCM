@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { ActionTypeSchema, ClaimSchema, type Claim, type Payload } from '@relayrcm/domain';
 import * as OTPAuth from 'otpauth';
 import { chromium, type Locator, type Page } from 'playwright';
@@ -9,6 +10,16 @@ import { resolve, type Found, type Need } from './selectors/resolve.ts';
 import { NotSentError, type PreparedSubmission } from './submission.ts';
 
 export class ClaimNotFoundError extends Error {}
+/** The portal emailed a sign-in code. A person has to read it and pass it to completeSignIn. */
+export class MfaRequiredError extends Error {
+  readonly challengeId: string;
+  constructor(challengeId: string) {
+    super('the portal sent a sign-in code');
+    this.challengeId = challengeId;
+  }
+}
+/** pending: waiting for the code. gone: unknown, expired, or lost with a restart. */
+export type SignInStatus = 'pending' | 'signed_in' | 'locked' | 'gone';
 export type PortalConfig = {
   baseUrl: string; username: string; password: string; totpSecret: string; screenshotDir: string;
   /** How long to wait before the second login attempt. Defaults to the next TOTP window. */
@@ -23,6 +34,9 @@ export interface PortalAdapter {
   prepareSubmission(payload: Payload, onRepair?: OnRepair): Promise<PreparedSubmission>;
   /** prepareSubmission and send in one call. */
   submit(payload: Payload, reference: string): Promise<void>;
+  signInStatus(challengeId: string): SignInStatus;
+  /** Types an emailed code into the sign-in that is being held open. */
+  completeSignIn(challengeId: string, code: string): Promise<'signed_in' | 'wrong' | 'locked' | 'gone'>;
   close(): Promise<void>;
 }
 
@@ -32,6 +46,8 @@ const ui = {
   password: (p: Page) => p.getByLabel('Password'),
   code: (p: Page) => p.getByLabel('Authenticator code'),
   signIn: (p: Page) => p.getByRole('button', { name: 'Sign in' }),
+  emailedCode: (p: Page) => p.getByLabel('Emailed code'),
+  verify: (p: Page) => p.getByRole('button', { name: 'Verify' }),
 };
 /** A form is known by its button, which is never repaired. */
 const FORMS = {
@@ -177,23 +193,78 @@ export async function createPortalAdapter(cfg: PortalConfig): Promise<PortalAdap
 
   const onLoginPage = (page: Page) => new URL(page.url()).pathname === '/login';
 
-  async function login(page: Page) {
+  /** The sign-in waiting for its code, held open on a page of its own. */
+  let pending: { id: string; page: Page } | null = null;
+  const ended = new Map<string, 'signed_in' | 'locked'>();
+  let signingIn: Promise<void> | null = null;
+
+  async function login(page: Page): Promise<'signed_in' | 'code_sent'> {
     for (let attempt = 1; ; attempt++) {
       await page.goto('/login');
       await ui.username(page).fill(cfg.username);
       await ui.password(page).fill(cfg.password);
-      await ui.code(page).fill(totp.generate());
+      // A portal that emails codes asks for none here.
+      if ((await ui.code(page).count()) > 0) await ui.code(page).fill(totp.generate());
       await Promise.all([page.waitForNavigation(), ui.signIn(page).click()]);
-      if (!onLoginPage(page)) return;
+      if (new URL(page.url()).pathname === '/verify') return 'code_sent';
+      if (!onLoginPage(page)) return 'signed_in';
       if (attempt === 2) throw new Error('portal sign in failed twice');
       await new Promise((r) => setTimeout(r, retryDelay()));
     }
   }
 
+  /** One sign-in at a time, so that one code is sent however many calls need the session. */
+  function signIn(): Promise<void> {
+    signingIn ??= (async () => {
+      if (pending) throw new MfaRequiredError(pending.id);
+      const page = await context.newPage();
+      try {
+        if ((await login(page)) === 'code_sent') {
+          pending = { id: randomUUID(), page };
+          throw new MfaRequiredError(pending.id);
+        }
+      } finally {
+        if (pending?.page !== page) await page.close();
+      }
+    })().finally(() => { signingIn = null; });
+    return signingIn;
+  }
+
+  async function endChallenge() {
+    const page = pending?.page;
+    pending = null;
+    await page?.close().catch(() => {});
+  }
+
+  async function completeSignIn(challengeId: string, code: string) {
+    if (pending?.id !== challengeId) return ended.get(challengeId) ?? 'gone';
+    const { page } = pending;
+    let status: number | undefined;
+    let after: URL;
+    try {
+      await ui.emailedCode(page).fill(code);
+      const [response] = await Promise.all([page.waitForNavigation(), ui.verify(page).click()]);
+      status = response?.status();
+      after = new URL(page.url());
+      const refused = after.pathname === '/verify' && status === 401;
+      if (!refused && !response?.ok()) throw new Error('unexpected answer');
+    } catch {
+      // The browser's own message would quote what was typed, so none of it is passed on.
+      await endChallenge();
+      throw new Error('the sign-in code could not be typed into the portal');
+    }
+    if (status === 401) return 'wrong';
+    const outcome = after.pathname !== '/login' ? 'signed_in' : after.searchParams.has('locked') ? 'locked' : null;
+    if (outcome) ended.set(challengeId, outcome);
+    await endChallenge();
+    return outcome ?? 'gone';
+  }
+
   async function visit(page: Page, path: string) {
+    if (pending) throw new MfaRequiredError(pending.id);
     let response = await page.goto(path);
     if (onLoginPage(page)) {
-      await login(page);
+      await signIn();
       response = await page.goto(path);
     }
     return response;
@@ -301,6 +372,8 @@ export async function createPortalAdapter(cfg: PortalConfig): Promise<PortalAdap
       }),
 
     prepareSubmission,
+    completeSignIn,
+    signInStatus: (challengeId) => (pending?.id === challengeId ? 'pending' : ended.get(challengeId) ?? 'gone'),
 
     async submit(payload, reference) {
       const prepared = await prepareSubmission(payload);
