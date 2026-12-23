@@ -1,0 +1,137 @@
+import { useRef, useState } from 'react';
+import { post, type Detail, type Payload } from './api.ts';
+import { LABELS, ROUTE } from './states.ts';
+
+const money = (cents: number) => `$${(cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })}`;
+
+function Route({ detail }: { detail: Detail }) {
+  const { job, timeline } = detail;
+  const exit = !ROUTE.includes(job.state);
+  const visited = new Set(['QUEUED', ...timeline.filter((e) => e.type === 'transition' || e.type === 'decision').map((e) => e.data.to)]);
+  return (
+    <ol className="route" aria-label="Progress">
+      {ROUTE.map((state) => (
+        <li key={state} data-gate={state === 'AWAITING_APPROVAL' || undefined}
+          data-done={visited.has(state) || undefined} aria-current={state === job.state ? 'step' : undefined}>
+          {LABELS[state]}
+        </li>
+      ))}
+      {exit && <li data-exit aria-current="step">{LABELS[job.state]}</li>}
+    </ol>
+  );
+}
+
+function Proposal({ payload }: { payload: Payload }) {
+  return (
+    <article className="sheet">
+      <h3>{payload.type === 'APPEAL' ? 'Appeal letter to be sent' : 'Corrected values to be sent'}</h3>
+      {payload.type === 'APPEAL' ? (
+        <p className="letter">{payload.letter}</p>
+      ) : (
+        <dl>{Object.entries(payload.fields).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+      )}
+    </article>
+  );
+}
+
+function Gate({ approval }: { approval: NonNullable<Detail['approval']> }) {
+  const [error, setError] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+  const busy = useRef(false); // state updates too late to stop a double click
+
+  async function decide(decision: 'APPROVED' | 'REJECTED') {
+    if (busy.current) return;
+    busy.current = true;
+    setSending(true);
+    setError(null);
+    try {
+      const res = await post(`/api/approvals/${approval.id}/decision`, { decision, payloadHash: approval.payloadHash });
+      if (res.status === 409) setError('This proposal changed. Reload and review it again.');
+      else if (!res.ok) setError('The decision was not saved. Try again.');
+    } catch {
+      setError('The console cannot be reached. Check that it is running, then try again.');
+    } finally {
+      busy.current = false;
+      setSending(false);
+    }
+  }
+
+  return (
+    <div className="gate">
+      <p>Approving sends this to the payer. It cannot be withdrawn from here.</p>
+      <button className="approve" disabled={sending} onClick={() => void decide('APPROVED')}>Approve and execute</button>
+      <button disabled={sending} onClick={() => void decide('REJECTED')}>Reject</button>
+      {error && <p role="alert">{error}</p>}
+    </div>
+  );
+}
+
+function Facts({ detail }: { detail: Detail }) {
+  const claim = detail.job.data?.claim;
+  if (!claim) return null;
+  const triage = detail.job.data?.triage;
+  return (
+    <section>
+      <h3>What the payer says</h3>
+      <dl>
+        <div><dt>Status</dt><dd>{claim.status}</dd></div>
+        <div><dt>Billed</dt><dd>{money(claim.billedAmountCents)}</dd></div>
+        <div><dt>Date of service</dt><dd>{claim.serviceDate}</dd></div>
+        <div><dt>Procedure</dt><dd>{claim.procedureCodes.join(', ')}</dd></div>
+        <div><dt>Diagnosis</dt><dd>{claim.diagnosisCodes.join(', ')}</dd></div>
+        {claim.denial && <div><dt>Denial</dt><dd>{claim.denial.codes.join(', ')}. {claim.denial.remarkText}</dd></div>}
+        <div><dt>Patient</dt><dd>{claim.patient.name}, {claim.patient.memberId}</dd></div>
+      </dl>
+      {triage && (
+        <>
+          <h3>Triage</h3>
+          <p>{triage.reason} Confidence {Math.round(triage.confidence * 100)}%, as estimated by the model.</p>
+        </>
+      )}
+    </section>
+  );
+}
+
+export function JobDetail({ detail }: { detail: Detail }) {
+  const { job, timeline, approval } = detail;
+  const shots = timeline.filter((e) => e.screenshotSha256);
+  return (
+    <>
+      <h2>{job.claimId}</h2>
+      <Route detail={detail} />
+      {job.reason && <p className="reason">{job.reason}</p>}
+      {approval && (
+        <div className="decision">
+          <Proposal payload={approval.payload} />
+          {job.state === 'AWAITING_APPROVAL' && <Gate approval={approval} />}
+        </div>
+      )}
+      <Facts detail={detail} />
+      {shots.length > 0 && (
+        <section>
+          <h3>Portal screenshots</h3>
+          <div className="shots">
+            {shots.map((e) => (
+              <a key={e.id} href={`/api/screenshots/${e.screenshotSha256}`} target="_blank" rel="noreferrer">
+                <img src={`/api/screenshots/${e.screenshotSha256}`} alt={`Portal page read at ${new Date(e.at).toLocaleTimeString()}`} />
+              </a>
+            ))}
+          </div>
+        </section>
+      )}
+      <section>
+        <h3>Audit log</h3>
+        <ol className="audit">
+          {timeline.map((e) => (
+            <li key={e.id}>
+              <details>
+                <summary><time>{new Date(e.at).toLocaleTimeString()}</time> {e.type.replaceAll('_', ' ')}</summary>
+                <pre>{JSON.stringify(e.data, null, 2)}</pre>
+              </details>
+            </li>
+          ))}
+        </ol>
+      </section>
+    </>
+  );
+}

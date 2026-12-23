@@ -1,0 +1,9 @@
+{
+  "inputHash": "e6f29c617adbd2910844b8b5bb9a3557098bc046360b08c41b4d503eb529ba83",
+  "handWritten": true,
+  "output": {
+    "recommendation": "RESUBMIT_CORRECTED",
+    "confidence": 0.78,
+    "reason": "CO-16 means information is missing; a corrected claim is the usual remedy."
+  }
+}

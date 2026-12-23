@@ -1,0 +1,1 @@
+{"name":"@relayrcm/adapters","private":true,"type":"module","exports":"./src/index.ts","dependencies":{"@anthropic-ai/sdk":"^1.24.0","@relayrcm/domain":"workspace:*","otpauth":"^9.6.0","playwright":"1.66.1","zod":"^4.6.7"},"devDependencies":{"@relayrcm/mock-payer-portal":"workspace:*"}}

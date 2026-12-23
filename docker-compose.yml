@@ -1,0 +1,78 @@
+x-app: &app
+  # Built once by the portal service; the others reuse the image.
+  image: relayrcm-app
+  pull_policy: never
+  init: true
+  restart: unless-stopped
+
+x-model: &model
+  ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+  MODEL_MODE: ${MODEL_MODE:-}
+
+x-db-url: &db-url postgres://relay:relay@db:5432/relay
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: relay
+      POSTGRES_PASSWORD: relay
+      POSTGRES_DB: relay
+    ports: ["127.0.0.1:55432:5432"]
+    volumes: ["db:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U relay -d relay"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  portal:
+    <<: *app
+    build: .
+    pull_policy: build
+    command: ["node", "--import", "tsx", "apps/mock-payer-portal/src/main.ts"]
+    environment:
+      HOST: 0.0.0.0
+      PORT: "3001"
+    ports: ["127.0.0.1:3001:3001"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  console:
+    <<: *app
+    command: ["node", "--import", "tsx", "apps/console/server/main.ts"]
+    environment:
+      <<: *model
+      DATABASE_URL: *db-url
+      SCREENSHOT_DIR: /data/screenshots
+      HOST: 0.0.0.0
+      PORT: "3000"
+    ports: ["127.0.0.1:3000:3000"]
+    volumes: ["screenshots:/data/screenshots"]
+    depends_on:
+      db: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/meta').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  worker:
+    <<: *app
+    command: ["node", "--import", "tsx", "apps/worker/src/main.ts"]
+    environment:
+      <<: *model
+      DATABASE_URL: *db-url
+      PORTAL_URL: http://portal:3001
+      SCREENSHOT_DIR: /data/screenshots
+    volumes: ["screenshots:/data/screenshots"]
+    depends_on:
+      console: { condition: service_healthy }
+      portal: { condition: service_healthy }
+
+volumes:
+  db:
+  screenshots:

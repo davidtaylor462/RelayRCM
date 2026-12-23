@@ -1,0 +1,46 @@
+/* White form paper, blue-black ink, and the red of a paper claim form, kept for the approval gate. */
+:root { --paper: #fbfcfc; --wash: #e9eef0; --ink: #17262f; --soft: #536873; --rule: #c6d1d6; --red: #b3261e; --done: #1d6b4f;
+  font-family: 'Public Sans', sans-serif; color: var(--ink); background: var(--paper); }
+* { box-sizing: border-box; }
+body { margin: 0; }
+h1 { font-size: 1.125rem; margin: 0; } h2 { font-size: 2rem; margin: 0 0 1rem; letter-spacing: -0.01em; }
+h3 { font-size: 1rem; margin: 0 0 0.75rem; }
+.console { display: grid; grid-template: auto 1fr / 17rem 1fr; min-height: 100vh; }
+header { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; padding: 0.75rem 1.5rem; border-bottom: 2px solid var(--ink); }
+.mode, .quiet { color: var(--soft); }
+aside { background: var(--wash); padding: 1.25rem 1rem; }
+main { padding: 1.75rem 2rem 4rem; min-width: 0; }
+form { display: grid; grid-template-columns: 1fr auto; gap: 0.5rem; margin-bottom: 1rem; }
+form label { grid-column: 1 / -1; font-weight: 700; }
+button, select { font: inherit; color: inherit; border: 1px solid var(--ink); background: var(--paper); border-radius: 3px; padding: 0.45rem 0.8rem; }
+button { cursor: pointer; } button:disabled { opacity: 0.5; cursor: wait; }
+:focus-visible { outline: 3px solid #1d63b8; outline-offset: 2px; }
+.jobs { list-style: none; margin: 0; padding: 0; }
+.jobs button { width: 100%; display: flex; justify-content: space-between; gap: 0.5rem; text-align: left; border: 0; border-bottom: 1px solid var(--rule); border-radius: 0; background: none; }
+.jobs button[aria-current='true'] { background: var(--paper); box-shadow: inset 3px 0 0 var(--ink); }
+.jobs button[data-state='AWAITING_APPROVAL'] span { color: var(--red); font-weight: 700; }
+.route { display: flex; flex-wrap: wrap; list-style: none; margin: 0 0 1.5rem; padding: 0; row-gap: 0.5rem; }
+.route li { flex: 1 1 7rem; padding: 0.6rem 0.5rem 0 0; border-top: 4px solid var(--rule); color: var(--soft); font-size: 0.875rem; }
+.route li[data-done] { border-color: var(--done); color: var(--ink); }
+.route li[data-gate] { border-top: 4px double var(--red); border-top-width: 8px; margin-top: -4px; }
+.route li[aria-current='step'] { color: var(--ink); font-weight: 700; }
+.route li[data-exit] { border-color: var(--ink); }
+.reason { max-width: 65ch; border-left: 3px solid var(--ink); padding-left: 0.75rem; }
+.decision { display: flex; flex-wrap: wrap; gap: 1.5rem; align-items: flex-start; margin-bottom: 2rem; }
+.sheet { flex: 3 1 28rem; background: #fff; border: 1px solid var(--rule); padding: 1.75rem 2rem; }
+.letter { font-family: 'Source Serif 4', serif; font-size: 1.0625rem; line-height: 1.6; white-space: pre-wrap; max-width: 70ch; margin: 0; }
+.gate { flex: 1 1 14rem; position: sticky; top: 1rem; display: grid; gap: 0.6rem; border-top: 8px double var(--red); padding-top: 0.75rem; }
+.gate p { margin: 0; }
+.gate .approve { background: var(--red); border-color: var(--red); color: #fff; font-weight: 700; }
+[role='alert'] { color: var(--red); font-weight: 700; }
+section { margin-bottom: 2rem; }
+dl { margin: 0; } dl > div { display: grid; grid-template-columns: 10rem 1fr; gap: 0.75rem; padding: 0.35rem 0; border-bottom: 1px solid var(--rule); }
+dt { color: var(--soft); } dd { margin: 0; overflow-wrap: anywhere; }
+.shots { display: flex; flex-wrap: wrap; gap: 1rem; } .shots img { width: 14rem; height: 10rem; object-fit: cover; object-position: top; border: 1px solid var(--rule); }
+.audit { list-style: none; margin: 0; padding: 0; } .audit li { border-bottom: 1px solid var(--rule); padding: 0.3rem 0; }
+.audit time { color: var(--soft); margin-right: 0.75rem; font-variant-numeric: tabular-nums; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--wash); padding: 0.75rem; font-size: 0.8125rem; }
+@media (max-width: 44rem) { .console { grid-template-columns: 1fr; } main { padding: 1.25rem 1rem 3rem; } dl > div { grid-template-columns: 1fr; gap: 0; } }
+.jobs strong { white-space: nowrap; }
+.jobs span { text-align: right; }
+dl + h3 { margin-top: 1.5rem; }

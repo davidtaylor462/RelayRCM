@@ -1,0 +1,21 @@
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { loadBillingRecord } from '../packages/adapters/src/billing.ts';
+import { buildModelInput } from '../packages/adapters/src/redact.ts';
+import { hashOf } from '../packages/domain/src/index.ts';
+import { loadSeed } from '../apps/mock-payer-portal/src/seed.ts';
+
+// Updates inputHash after a seed change. It does not check that the recorded answer still fits.
+const root = new URL('../packages/adapters/fixtures/replay/', import.meta.url);
+const claims = loadSeed().claims;
+for (const step of readdirSync(root)) {
+  for (const name of readdirSync(new URL(`${step}/`, root))) {
+    const file = new URL(`${step}/${name}`, root);
+    const claimId = name.replace('.json', '');
+    const claim = claims.find((c) => c.claimId === claimId);
+    if (!claim) throw new Error(`fixture for unknown claim ${claimId}`);
+    const recording = JSON.parse(readFileSync(file, 'utf8'));
+    recording.inputHash = hashOf(buildModelInput(claim, loadBillingRecord(claimId)));
+    writeFileSync(file, `${JSON.stringify(recording, null, 2)}\n`);
+    console.log(`${step}/${name}`);
+  }
+}

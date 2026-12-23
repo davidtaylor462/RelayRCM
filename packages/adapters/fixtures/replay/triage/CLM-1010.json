@@ -1,0 +1,9 @@
+{
+  "inputHash": "937306a5bc3f273bb944fb0cbf74ae971dfd0c33f3cc78f11c8b0a58c3e8e1e7",
+  "handWritten": true,
+  "output": {
+    "recommendation": "WRITE_OFF",
+    "confidence": 0.9,
+    "reason": "CO-29 means the filing limit has expired."
+  }
+}

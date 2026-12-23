@@ -1,0 +1,35 @@
+import { createLiveClient, createPortalAdapter, createReplayClient, loadBillingRecord } from '@relayrcm/adapters';
+import { createStore, runOnce } from '@relayrcm/orchestrator';
+import { pino } from 'pino';
+import { loadConfig } from './config.ts';
+import { createHandlers } from './handlers/index.ts';
+
+const config = loadConfig(process.env);
+const log = pino({ redact: ['*.patient', '*.name', '*.dob', '*.ssn', '*.memberId'] });
+const store = createStore(config.DATABASE_URL);
+const portal = await createPortalAdapter({
+  baseUrl: config.PORTAL_URL, username: config.PORTAL_USERNAME, password: config.PORTAL_PASSWORD,
+  totpSecret: config.PORTAL_TOTP_SECRET, screenshotDir: config.SCREENSHOT_DIR,
+});
+const model = config.modelMode === 'live' ? createLiveClient() : createReplayClient(config.FIXTURES_DIR);
+const handlers = createHandlers({
+  store, portal, model, billing: loadBillingRecord,
+  fault: (point) => { if (point === config.CRASH_AT) process.kill(process.pid, 'SIGKILL'); },
+});
+
+let stopping = false;
+for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => { stopping = true; });
+
+log.info({ mode: model.mode }, 'worker started');
+while (!stopping) {
+  let worked = false;
+  try {
+    worked = await runOnce(store, handlers);
+    if (worked) log.info('step done');
+  } catch (err) {
+    log.error({ err }, 'worker loop error');
+  }
+  if (!worked) await new Promise((r) => setTimeout(r, 500));
+}
+await portal.close();
+await store.close();

@@ -1,0 +1,259 @@
+{
+  "claims": [
+    {
+      "claimId": "CLM-1001",
+      "status": "PAID",
+      "patient": {
+        "name": "Jane Doe",
+        "dob": "1961-03-14",
+        "ssn": "900-50-4100",
+        "memberId": "NHP800100"
+      },
+      "serviceDate": "2026-01-10",
+      "procedureCodes": [
+        "99213"
+      ],
+      "diagnosisCodes": [
+        "E11.9"
+      ],
+      "billedAmountCents": 18500,
+      "denial": null,
+      "history": []
+    },
+    {
+      "claimId": "CLM-1002",
+      "status": "PAID",
+      "patient": {
+        "name": "Marcus Webb",
+        "dob": "1975-07-02",
+        "ssn": "901-51-4107",
+        "memberId": "NHP800113"
+      },
+      "serviceDate": "2026-02-11",
+      "procedureCodes": [
+        "99214"
+      ],
+      "diagnosisCodes": [
+        "I10"
+      ],
+      "billedAmountCents": 24000,
+      "denial": null,
+      "history": []
+    },
+    {
+      "claimId": "CLM-1003",
+      "status": "PAID",
+      "patient": {
+        "name": "Priya Raman",
+        "dob": "1988-11-23",
+        "ssn": "902-52-4114",
+        "memberId": "NHP800126"
+      },
+      "serviceDate": "2026-03-12",
+      "procedureCodes": [
+        "80053"
+      ],
+      "diagnosisCodes": [
+        "E78.5"
+      ],
+      "billedAmountCents": 6200,
+      "denial": null,
+      "history": []
+    },
+    {
+      "claimId": "CLM-1004",
+      "status": "PENDING",
+      "patient": {
+        "name": "Tomas Ortega",
+        "dob": "1954-01-30",
+        "ssn": "903-53-4121",
+        "memberId": "NHP800139"
+      },
+      "serviceDate": "2026-04-13",
+      "procedureCodes": [
+        "93000"
+      ],
+      "diagnosisCodes": [
+        "R07.9"
+      ],
+      "billedAmountCents": 9800,
+      "denial": null,
+      "history": []
+    },
+    {
+      "claimId": "CLM-1005",
+      "status": "PENDING",
+      "patient": {
+        "name": "Helen Zhou",
+        "dob": "1992-05-18",
+        "ssn": "904-54-4128",
+        "memberId": "NHP800152"
+      },
+      "serviceDate": "2026-05-14",
+      "procedureCodes": [
+        "71046"
+      ],
+      "diagnosisCodes": [
+        "J20.9"
+      ],
+      "billedAmountCents": 14200,
+      "denial": null,
+      "history": []
+    },
+    {
+      "claimId": "CLM-1006",
+      "status": "DENIED",
+      "patient": {
+        "name": "Samuel Adeyemi",
+        "dob": "1969-09-09",
+        "ssn": "905-55-4135",
+        "memberId": "NHP800165"
+      },
+      "serviceDate": "2026-06-15",
+      "procedureCodes": [
+        "99214"
+      ],
+      "diagnosisCodes": [
+        "E11.9"
+      ],
+      "billedAmountCents": 23500,
+      "denial": {
+        "codes": [
+          "CO-16"
+        ],
+        "remarkCodes": [
+          "N290"
+        ],
+        "remarkText": "Claim lacks information or has a submission error. Missing or invalid diagnosis code."
+      },
+      "history": []
+    },
+    {
+      "claimId": "CLM-1007",
+      "status": "DENIED",
+      "patient": {
+        "name": "Nora Lindqvist",
+        "dob": "1958-12-04",
+        "ssn": "906-56-4142",
+        "memberId": "NHP800178"
+      },
+      "serviceDate": "2026-07-16",
+      "procedureCodes": [
+        "72148"
+      ],
+      "diagnosisCodes": [
+        "M54.50"
+      ],
+      "billedAmountCents": 184000,
+      "denial": {
+        "codes": [
+          "CO-50"
+        ],
+        "remarkCodes": [
+          "N115"
+        ],
+        "remarkText": "These services are not deemed a medical necessity by the payer."
+      },
+      "history": []
+    },
+    {
+      "claimId": "CLM-1008",
+      "status": "DENIED",
+      "patient": {
+        "name": "Victor Hale",
+        "dob": "1980-04-27",
+        "ssn": "907-57-4149",
+        "memberId": "NHP800191"
+      },
+      "serviceDate": "2026-08-17",
+      "procedureCodes": [
+        "99213"
+      ],
+      "diagnosisCodes": [
+        "J06.9"
+      ],
+      "billedAmountCents": 16000,
+      "denial": {
+        "codes": [
+          "PR-1"
+        ],
+        "remarkCodes": [],
+        "remarkText": "Deductible amount."
+      },
+      "history": []
+    },
+    {
+      "claimId": "CLM-1009",
+      "status": "DENIED",
+      "patient": {
+        "name": "Amara Nwosu",
+        "dob": "1996-08-15",
+        "ssn": "908-58-4156",
+        "memberId": "NHP800204"
+      },
+      "serviceDate": "2026-09-18",
+      "procedureCodes": [
+        "99396"
+      ],
+      "diagnosisCodes": [
+        "Z00.00"
+      ],
+      "billedAmountCents": 27500,
+      "denial": {
+        "codes": [
+          "CO-16"
+        ],
+        "remarkCodes": [
+          "MA13"
+        ],
+        "remarkText": "Claim lacks information needed for adjudication."
+      },
+      "history": []
+    },
+    {
+      "claimId": "CLM-1010",
+      "status": "DENIED",
+      "patient": {
+        "name": "Declan Murphy",
+        "dob": "1947-10-21",
+        "ssn": "909-59-4163",
+        "memberId": "NHP800217"
+      },
+      "serviceDate": "2026-01-19",
+      "procedureCodes": [
+        "45378"
+      ],
+      "diagnosisCodes": [
+        "K63.5"
+      ],
+      "billedAmountCents": 132000,
+      "denial": {
+        "codes": [
+          "CO-29"
+        ],
+        "remarkCodes": [],
+        "remarkText": "The time limit for filing has expired."
+      },
+      "history": []
+    }
+  ],
+  "billing": [
+    {
+      "claimId": "CLM-1006",
+      "correctedFields": {
+        "diagnosisCodes": "E11.65"
+      },
+      "clinicalSummary": null
+    },
+    {
+      "claimId": "CLM-1007",
+      "correctedFields": null,
+      "clinicalSummary": "Low back pain with left leg radiculopathy for 14 weeks. Eight weeks of physical therapy and anti-inflammatory medication did not relieve symptoms. Progressive weakness on left ankle dorsiflexion documented at the last visit. Lumbar MRI ordered to evaluate nerve root compression."
+    },
+    {
+      "claimId": "CLM-1009",
+      "correctedFields": null,
+      "clinicalSummary": null
+    }
+  ]
+}

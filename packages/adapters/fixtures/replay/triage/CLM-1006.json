@@ -1,0 +1,9 @@
+{
+  "inputHash": "2d4f79d4873bbafeecb31b934195cbf8c2958265140b67bcce911e6f92d75696",
+  "handWritten": true,
+  "output": {
+    "recommendation": "RESUBMIT_CORRECTED",
+    "confidence": 0.93,
+    "reason": "CO-16 with remark N290 points to a missing or invalid diagnosis code, which a corrected claim can fix."
+  }
+}

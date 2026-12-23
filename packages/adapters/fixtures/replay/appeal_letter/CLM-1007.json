@@ -1,0 +1,7 @@
+{
+  "inputHash": "1fb9dabb56233f9ebd74c7a46143cbf42e608ed5b3c814921af2dbbf4f87c530",
+  "handWritten": true,
+  "output": {
+    "letter": "To the Appeals Department, Northbridge Health Plan\n\nRe: Appeal of claim CLM-1007 for {{PATIENT_NAME}}, member ID {{MEMBER_ID}}, date of birth {{DATE_OF_BIRTH}}\n\nWe ask you to reconsider the denial of this claim under CO-50. The service billed is CPT 72148 on 2026-07-16, with diagnosis M54.50, in the amount of $1840.00.\n\nThe patient had low back pain with left leg radiculopathy for 14 weeks. Eight weeks of physical therapy and anti-inflammatory medication did not relieve symptoms. Progressive weakness on left ankle dorsiflexion was documented at the last visit. The lumbar MRI was ordered to evaluate nerve root compression.\n\nGiven the failed conservative treatment and the progressive weakness, we believe the service was medically necessary and ask that the claim be reprocessed.\n\nSincerely,\nBilling Department"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "inputHash": "1fb9dabb56233f9ebd74c7a46143cbf42e608ed5b3c814921af2dbbf4f87c530",
+  "handWritten": true,
+  "output": {
+    "recommendation": "APPEAL_MEDICAL_NECESSITY",
+    "confidence": 0.86,
+    "reason": "CO-50 disputes medical necessity, and the record documents failed conservative treatment."
+  }
+}

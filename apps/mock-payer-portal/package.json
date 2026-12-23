@@ -1,0 +1,1 @@
+{"name":"@relayrcm/mock-payer-portal","private":true,"type":"module","exports":"./src/index.ts","dependencies":{"@fastify/cookie":"^11.1.6","@fastify/formbody":"^9.0.2","@relayrcm/domain":"workspace:*","fastify":"^5.12.10","otpauth":"^9.6.0"}}

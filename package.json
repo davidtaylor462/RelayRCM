@@ -1,0 +1,25 @@
+{
+  "name": "relayrcm",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "db:up": "docker compose up -d --wait db",
+    "fixtures:rehash": "tsx scripts/rehash-fixtures.ts",
+    "build:web": "vite build --config apps/console/vite.config.ts",
+    "e2e": "vitest run --config e2e/vitest.config.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@vitejs/plugin-react": "^6.3.1",
+    "playwright": "1.66.1",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  }
+}
