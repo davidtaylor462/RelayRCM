@@ -44,3 +44,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--wash); p
 .jobs strong { white-space: nowrap; }
 .jobs span { text-align: right; }
 dl + h3 { margin-top: 1.5rem; }
+figure { margin: 0 0 1rem; }
+figcaption { color: var(--soft); font-size: 0.875rem; margin-bottom: 0.25rem; }
+/* A terminal screen keeps its 80 columns; narrow windows scroll rather than rewrap it. */
+pre.terminal { white-space: pre; overflow-wrap: normal; overflow-x: auto; width: fit-content; min-width: min(80ch, 100%); max-width: 100%; margin: 0; }

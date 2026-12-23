@@ -17,7 +17,7 @@ export const jobs = pgTable('jobs', {
   updatedAt: time('updated_at').notNull().defaultNow(),
 }, (t) => [
   uniqueIndex('jobs_one_open_per_claim').on(t.claimId)
-    .where(sql`state IN ('QUEUED','QUERY_PORTAL','ANALYZE_DENIAL','AWAITING_APPROVAL','EXECUTE_COMMIT')`),
+    .where(sql`state IN ('QUEUED','QUERY_PORTAL','QUERY_TERMINAL','ANALYZE_DENIAL','AWAITING_APPROVAL','EXECUTE_COMMIT')`),
 ]);
 
 export const jobSteps = pgTable('job_steps', {

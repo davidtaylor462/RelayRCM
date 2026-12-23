@@ -106,7 +106,7 @@ Every call returns structured output checked against a Zod schema. A refusal, tr
 |---|---|---|---|
 | Denial triage | 1 | `claude-sonnet-5-6`, effort set explicitly, server-side refusal fallback on | Returns `RESUBMIT_CORRECTED`, `APPEAL_MEDICAL_NECESSITY` or `WRITE_OFF`, a confidence and a reason |
 | Appeal letter draft | 1 | `claude-sonnet-5-6`, effort set explicitly, server-side refusal fallback on | Only for `APPEAL_MEDICAL_NECESSITY`. Returns letter text with placeholders. Invalid or refused goes to `NEEDS_REVIEW` |
-| Screen classification and keystrokes | 2 | `claude-haiku-5-5` | Keys checked against an allowlist per screen. The commit key `F10` is never accepted from the model |
+| Screen classification and keystrokes | 2 | `claude-haiku-5-5` | Code recognises known screens first; the model is asked only about an unrecognised navigation screen. Keys checked against an allowlist. The commit key `F10` is never accepted from the model, and the screen that commits must be recognised by code |
 | Selector repair | 3 | `claude-sonnet-5-6` | Deterministic selectors first. For a submit button, the repaired element must also match the expected role and name, or the job goes to `NEEDS_REVIEW` |
 | Canvas click | 5 | Current computer use toolset (`computer_toolset_20260801`, check the docs when building) | Read-only navigation, 5 actions, isolated container |
 
@@ -117,6 +117,12 @@ Confidence below 0.7 goes to `NEEDS_REVIEW`. The score is the model's own estima
 ## Data sent to Claude
 
 Only an allowlist of fields is sent: denial codes, remark text, procedure and diagnosis codes, amounts, dates of service, the claim ID, and the clinical summary for an appeal. Names, birth dates, SSNs and member IDs are removed, including from free text. Screenshots and DOM snapshots have those fields masked before capture. The audit log stores what was actually sent.
+
+## Slice 2 decisions (2026-12-23)
+
+- Code drives the terminal; Claude helps only with a navigation screen code does not recognise. A variant mode of the mock terminal relabels screens to show this.
+- The terminal is the clearinghouse: it holds each claim's adjustments and is where a write-off is posted.
+- A write-off needs approval and follows the same submit-once rules as a portal submission.
 
 ## Slice 1 in detail
 

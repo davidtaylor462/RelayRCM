@@ -1,7 +1,8 @@
 export type Job = { id: string; claimId: string; state: string; reason: string | null; data?: Record<string, any> };
 export type Payload =
   | { type: 'APPEAL'; claimId: string; letter: string }
-  | { type: 'CORRECTED_CLAIM'; claimId: string; fields: Record<string, string> };
+  | { type: 'CORRECTED_CLAIM'; claimId: string; fields: Record<string, string> }
+  | { type: 'WRITE_OFF'; claimId: string; amountCents: number; reasonCode: string };
 export type Detail = {
   job: Job;
   timeline: { id: number; at: string; type: string; data: any; screenshotSha256: string | null }[];

@@ -41,6 +41,23 @@ services:
       timeout: 5s
       retries: 30
 
+  terminal:
+    <<: *app
+    command: ["node", "--import", "tsx", "apps/mock-terminal/src/main.ts"]
+    environment:
+      HOST: 0.0.0.0
+      PORT: "2222"
+      # relabelled changes some screen titles and labels, so that Claude is asked to read them.
+      TERMINAL_VARIANT: ${TERMINAL_VARIANT:-standard}
+    ports: ["127.0.0.1:2222:2222"]
+    depends_on:
+      portal: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('net').connect(2222,'127.0.0.1').on('connect',()=>process.exit(0)).on('error',()=>process.exit(1))"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
   console:
     <<: *app
     command: ["node", "--import", "tsx", "apps/console/server/main.ts"]
@@ -67,11 +84,15 @@ services:
       <<: *model
       DATABASE_URL: *db-url
       PORTAL_URL: http://portal:3001
+      TERMINAL_HOST: terminal
+      # The mock makes a new host key at every start. A real host needs TERMINAL_HOST_FINGERPRINT instead.
+      TERMINAL_INSECURE_HOST_KEY: "true"
       SCREENSHOT_DIR: /data/screenshots
     volumes: ["screenshots:/data/screenshots"]
     depends_on:
       console: { condition: service_healthy }
       portal: { condition: service_healthy }
+      terminal: { condition: service_healthy }
 
 volumes:
   db:

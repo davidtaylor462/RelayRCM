@@ -66,7 +66,9 @@ const worker = (env: Record<string, string>) =>
     env: {
       ...process.env, DATABASE_URL: url, PORTAL_URL: world.baseUrl, PORTAL_USERNAME: creds.username,
       PORTAL_PASSWORD: creds.password, PORTAL_TOTP_SECRET: creds.totpSecret,
-      SCREENSHOT_DIR: world.screenshotDir, MODEL_MODE: 'replay', ...env,
+      SCREENSHOT_DIR: world.screenshotDir, MODEL_MODE: 'replay',
+      TERMINAL_HOST: '127.0.0.1', TERMINAL_PORT: String(world.terminalPort), TERMINAL_USERNAME: creds.username,
+      TERMINAL_PASSWORD: creds.password, TERMINAL_HOST_FINGERPRINT: world.terminalFingerprint, ...env,
     },
     stdio: ['ignore', 'ignore', 'inherit'],
   });
@@ -88,3 +90,26 @@ test('a real SIGKILL at after_submit still yields one submission', async () => {
   expect(await done).toBe(0);
   expect(await world.history('CLM-1007')).toHaveLength(1);
 }, 60_000);
+
+test.each([
+  ['before_record', 'COMPLETED', 1],
+  ['after_record', 'NEEDS_REVIEW', 0],
+  ['after_submit', 'COMPLETED', 1],
+  ['after_confirm', 'COMPLETED', 1],
+] as const)('write-off: crash %s ends %s with %i adjustments', async (point, end, count) => {
+  const id = await approvedJob('CLM-1010');
+  const fault = (p: FaultPoint) => { if (p === point) throw new SimulatedCrash(); };
+  await expect(world.drive({ fault })).rejects.toThrow(SimulatedCrash);
+  await expireLeases(url);
+  await world.drive();
+  expect(await state(id)).toBe(end);
+  expect(world.adjustments('CLM-1010')).toHaveLength(count);
+});
+
+test('dropped after F10 is confirmed, not reposted', async () => {
+  const id = await approvedJob('CLM-1010');
+  world.terminalFaults.dropAfterCommit = true;
+  await world.drive();
+  expect(await state(id)).toBe('COMPLETED');
+  expect(world.adjustments('CLM-1010')).toHaveLength(1);
+});

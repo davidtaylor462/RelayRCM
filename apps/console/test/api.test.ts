@@ -30,6 +30,7 @@ const post = (path: string, payload: object, extra: Record<string, string> = {})
 async function awaitingApproval() {
   const job = await store.createJob('CLM-1007');
   await store.transition((await store.leaseNext(1000))!, 'QUERY_PORTAL');
+  await store.transition((await store.leaseNext(1000))!, 'QUERY_TERMINAL');
   await store.transition((await store.leaseNext(1000))!, 'ANALYZE_DENIAL');
   await store.requestApproval((await store.leaseNext(1000))!,
     { payload: { type: 'APPEAL', claimId: 'CLM-1007', letter: 'x' }, claimHash: 'h' });

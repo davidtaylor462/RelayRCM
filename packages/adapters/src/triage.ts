@@ -30,7 +30,7 @@ A billing specialist reads the letter before it is sent, and code checks it, so 
 - Write the body as plain text, ending with "Billing Department" as the signature.`;
 
 export const triage = (client: ModelClient, input: ModelInput) =>
-  client.run({ step: 'triage', system: TRIAGE_PROMPT, input, schema: TriageSchema });
+  client.run({ step: 'triage', key: input.claimId, system: TRIAGE_PROMPT, input, schema: TriageSchema });
 
 export const draftLetter = (client: ModelClient, input: ModelInput) =>
-  client.run({ step: 'appeal_letter', system: LETTER_PROMPT, input, schema: LetterSchema });
+  client.run({ step: 'appeal_letter', key: input.claimId, system: LETTER_PROMPT, input, schema: LetterSchema });

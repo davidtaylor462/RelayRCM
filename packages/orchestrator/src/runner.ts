@@ -2,7 +2,7 @@ import type { JobState, Payload } from '@relayrcm/domain';
 import { LeaseLostError } from './errors.ts';
 import type { LeasedJob, Store } from './store.ts';
 
-export type StepState = 'QUEUED' | 'QUERY_PORTAL' | 'ANALYZE_DENIAL' | 'EXECUTE_COMMIT';
+export type StepState = 'QUEUED' | 'QUERY_PORTAL' | 'QUERY_TERMINAL' | 'ANALYZE_DENIAL' | 'EXECUTE_COMMIT';
 export type StepResult =
   | { kind: 'next'; to: JobState; data?: object; reason?: string }
   | { kind: 'approval'; payload: Payload; claimHash: string; data?: object };

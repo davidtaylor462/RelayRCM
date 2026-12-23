@@ -2,9 +2,13 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { chromium, type Browser, type Page } from 'playwright';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { createPortalAdapter, type PortalAdapter } from '../packages/adapters/src/portal.ts';
+import { createReplayClient } from '../packages/adapters/src/model/replay.ts';
+import { createTerminalAdapter } from '../packages/adapters/src/terminal/adapter.ts';
+import { loadSeed } from '../apps/mock-payer-portal/src/seed.ts';
 
 let browser: Browser;
 let page: Page;
@@ -47,4 +51,22 @@ test('CLM-1006: reject leaves portal history empty', async () => {
   await page.getByRole('button', { name: 'Reject' }).click();
   await expect.poll(current, { timeout: 30_000 }).toBe('Rejected');
   expect(await history('CLM-1006')).toHaveLength(0);
+});
+
+test('CLM-1010: approve the write-off, completed, one adjustment on the terminal', async () => {
+  const terminal = createTerminalAdapter({
+    host: '127.0.0.1', port: 2222, username: 'biller', password: 'demo-pass', insecureHostKey: true,
+    // Reading a claim on the standard screens needs no model; the relabelled ones are replayed.
+    model: createReplayClient(fileURLToPath(new URL('../packages/adapters/fixtures/replay', import.meta.url))),
+  });
+  const claim = loadSeed().claims.find((c) => c.claimId === 'CLM-1010')!;
+  const adjustments = async () => (await terminal.readRecord(claim, async () => {})).adjustments;
+
+  await startJob('CLM-1010');
+  await page.screenshot({ path: join(shots, 'write-off.png'), fullPage: true });
+  expect(await adjustments()).toHaveLength(0);
+  await page.getByRole('button', { name: 'Approve and execute' }).click();
+  await expect.poll(current, { timeout: 60_000 }).toBe('Completed');
+  await page.screenshot({ path: join(shots, 'write-off-completed.png'), fullPage: true });
+  expect((await adjustments()).map((a) => [a.amountCents, a.reasonCode])).toEqual([[132000, 'CO-29']]);
 });

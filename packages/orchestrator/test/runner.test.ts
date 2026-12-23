@@ -13,7 +13,7 @@ beforeEach(() => truncate(url));
 afterAll(() => store.close());
 
 const handlers = (h: StepHandler): Record<StepState, StepHandler> =>
-  ({ QUEUED: h, QUERY_PORTAL: h, ANALYZE_DENIAL: h, EXECUTE_COMMIT: h });
+  ({ QUEUED: h, QUERY_PORTAL: h, QUERY_TERMINAL: h, ANALYZE_DENIAL: h, EXECUTE_COMMIT: h });
 const fail: StepHandler = async () => { throw new Error('portal down'); };
 const next: StepHandler = async () => ({ kind: 'next', to: 'QUERY_PORTAL', data: { seen: true } });
 const opts = { backoffMs: [0, 0, 0] };

@@ -1,18 +1,18 @@
 import { z } from 'zod';
 
-export const ActionTypeSchema = z.enum(['CORRECTED_CLAIM', 'APPEAL']);
+export const ActionTypeSchema = z.enum(['CORRECTED_CLAIM', 'APPEAL', 'WRITE_OFF']);
 export type ActionType = z.infer<typeof ActionTypeSchema>;
 
 export const ClaimStatusSchema = z.enum(['PAID', 'PENDING', 'DENIED']);
 export type ClaimStatus = z.infer<typeof ClaimStatusSchema>;
 
 export const JobStateSchema = z.enum([
-  'QUEUED', 'QUERY_PORTAL', 'ANALYZE_DENIAL', 'AWAITING_APPROVAL', 'EXECUTE_COMMIT',
+  'QUEUED', 'QUERY_PORTAL', 'QUERY_TERMINAL', 'ANALYZE_DENIAL', 'AWAITING_APPROVAL', 'EXECUTE_COMMIT',
   'COMPLETED', 'REJECTED', 'NEEDS_REVIEW', 'FAILED',
 ]);
 export type JobState = z.infer<typeof JobStateSchema>;
 export const OPEN_STATES: JobState[] = [
-  'QUEUED', 'QUERY_PORTAL', 'ANALYZE_DENIAL', 'AWAITING_APPROVAL', 'EXECUTE_COMMIT',
+  'QUEUED', 'QUERY_PORTAL', 'QUERY_TERMINAL', 'ANALYZE_DENIAL', 'AWAITING_APPROVAL', 'EXECUTE_COMMIT',
 ];
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -62,8 +62,27 @@ export type BillingRecord = z.infer<typeof BillingRecordSchema>;
 export const PayloadSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('CORRECTED_CLAIM'), claimId: z.string(), fields: z.record(z.string(), z.string()) }),
   z.object({ type: z.literal('APPEAL'), claimId: z.string(), letter: z.string().min(1) }),
+  z.object({
+    type: z.literal('WRITE_OFF'), claimId: z.string(),
+    amountCents: z.number().int().positive(), reasonCode: z.string(),
+  }),
 ]);
 export type Payload = z.infer<typeof PayloadSchema>;
+
+export const AdjustmentSchema = z.object({
+  reference: z.string(),
+  amountCents: z.number().int(),
+  reasonCode: z.string(),
+});
+export type Adjustment = z.infer<typeof AdjustmentSchema>;
+
+/** What the clearinghouse holds for a claim. */
+export const TerminalRecordSchema = z.object({
+  claimId: z.string(),
+  balanceCents: z.number().int(),
+  adjustments: z.array(AdjustmentSchema),
+});
+export type TerminalRecord = z.infer<typeof TerminalRecordSchema>;
 
 export const SeedSchema = z.object({
   claims: z.array(ClaimSchema),

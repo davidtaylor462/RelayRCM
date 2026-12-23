@@ -1,21 +1,32 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
-import type { ModelClient, ModelRequest, ModelResult } from './client.ts';
+import type { ModelClient, ModelRequest, ModelResult, ModelStep } from './client.ts';
+
+const sonnet = {
+  model: 'claude-sonnet-5-6', effort: 'medium',
+  extra: { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const },
+} as const;
+const SETTINGS: Record<ModelStep, { model: string; effort: 'low' | 'medium'; extra: object }> = {
+  triage: sonnet,
+  appeal_letter: sonnet,
+  // Naming a screen is a small job. Haiku has no server-side fallback.
+  screen: { model: 'claude-haiku-5-5', effort: 'low', extra: {} },
+};
 
 export function createLiveClient(sdk: Anthropic = new Anthropic()): ModelClient {
   return {
     mode: 'live',
-    async run<T>({ system, input, schema }: ModelRequest<T>): Promise<ModelResult<T>> {
+    async run<T>({ step, system, input, schema }: ModelRequest<T>): Promise<ModelResult<T>> {
+      const { model, effort, extra } = SETTINGS[step];
       let response;
       try {
         response = await sdk.beta.messages.parse({
-          model: 'claude-sonnet-5-6',
+          model,
           max_tokens: 16000,
-          betas: ['server-side-fallback-2026-07-01'],
-          fallbacks: 'default',
+          ...extra,
           system,
           messages: [{ role: 'user', content: JSON.stringify(input) }],
-          output_config: { effort: 'medium', format: betaZodOutputFormat(schema) },
+          output_config: { effort, format: betaZodOutputFormat(schema) },
         });
       } catch (e) {
         // API and network errors are retried by the runner; unparseable output is not.

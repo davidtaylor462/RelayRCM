@@ -7,6 +7,7 @@ COPY packages/domain/package.json packages/domain/
 COPY packages/orchestrator/package.json packages/orchestrator/
 COPY packages/adapters/package.json packages/adapters/
 COPY apps/mock-payer-portal/package.json apps/mock-payer-portal/
+COPY apps/mock-terminal/package.json apps/mock-terminal/
 COPY apps/worker/package.json apps/worker/
 COPY apps/console/package.json apps/console/
 RUN pnpm install --frozen-lockfile

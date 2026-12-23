@@ -1,8 +1,8 @@
 # RelayRCM
 
-Checks and fixes denied healthcare claims on a legacy payer portal. Ordinary code controls every step, Claude does narrow reading and drafting jobs, and nothing irreversible happens without a person's approval.
+Checks and fixes denied healthcare claims on a legacy payer portal and a green-screen clearinghouse terminal. Ordinary code controls every step, Claude does narrow reading and drafting jobs, and nothing irreversible happens without a person's approval.
 
-Everything here is fake: the payer ("Northbridge Health Plan"), the patients and the claims. It is a demo, not a HIPAA-compliant system.
+Everything here is fake: the payer ("Northbridge Health Plan"), the clearinghouse, the patients and the claims. It is a demo, not a HIPAA-compliant system.
 
 ## Run it
 
@@ -10,7 +10,9 @@ You need Docker.
 
     docker compose up -d --build --wait
 
-Open http://localhost:3000. The mock payer portal is at http://localhost:3001 (`biller` / `demo-pass`, TOTP secret `JBSWY3DPEHPK3PXP`).
+Open http://localhost:3000. The mock payer portal is at http://localhost:3001 (`biller` / `demo-pass`, TOTP secret `JBSWY3DPEHPK3PXP`). The mock terminal is an SSH screen:
+
+    ssh -p 2222 biller@127.0.0.1    # password demo-pass, asked again on the sign-on screen
 
 Pick a claim and press **Start job**:
 
@@ -20,10 +22,21 @@ Pick a claim and press **Start job**:
 | CLM-1006 | Denied for a bad diagnosis code. A corrected claim waits for your approval |
 | CLM-1008 | Patient deductible. Goes to review without calling a model |
 | CLM-1009 | Missing data that the billing record does not have. Goes to review |
-| CLM-1010 | Filing limit expired. A write-off is proposed, which goes to review for now |
+| CLM-1010 | Filing limit expired. A write-off of the balance waits for your approval, then is posted on the terminal |
 | CLM-1001 to 1005 | Paid or pending. Nothing to do |
 
 Reset everything with `docker compose down -v`. Once a claim has had a submission, no later job submits for it again, so reset to replay the demo. Restarting only the portal forgets its history, which the worker treats as a reason to ask a person.
+
+## When the terminal changes
+
+Code recognises the terminal's screens by their titles. Only a screen it does not recognise goes to Claude, and only while finding its way: the answer has to name the screen code expected and give the exact keys allowed there. A screen that asks for a password or commits a change is never sent. To see it, rename some screens:
+
+    docker compose down -v
+    TERMINAL_VARIANT=relabelled docker compose up -d --wait
+
+Start CLM-1010. The `down -v` matters: a claim that has had a submission is never submitted again, even though restarting the terminal makes it forget its adjustments. The job completes, and the audit log shows each screen Claude was asked to read. Switch back with `TERMINAL_VARIANT=standard docker compose up -d --wait`.
+
+For a real host, set `TERMINAL_HOST_FINGERPRINT` (base64 SHA-256 of its public key). Without a fingerprint the worker refuses to connect, unless `TERMINAL_INSECURE_HOST_KEY=true` as it is here, because the mock makes a new key at every start.
 
 ## Recorded or live
 
@@ -32,7 +45,7 @@ Without a key the console says **Replay: recorded responses**. The answers in `p
     cp .env.example .env    # then set ANTHROPIC_API_KEY
     docker compose up -d --wait
 
-Live mode has not been run against the real API yet. To replace the hand-written answers with real ones (at most eight calls, which cost money):
+Live mode has not been run against the real API yet. To replace the hand-written answers with real ones (at most eleven calls, which cost money):
 
     pnpm fixtures:record
     pnpm test
@@ -42,10 +55,10 @@ Only denial codes, remarks, procedure and diagnosis codes, amount, date of servi
 ## Why a claim is not submitted twice
 
 1. Approval is tied to a hash of the exact payload on screen.
-2. Before sending, the claim is read again. If it changed, or the payer already shows that action, a person decides.
+2. Before sending, the claim is read again. If it changed, or the payer already shows that action, a person decides. For a write-off the terminal is read again too: the balance must equal the approved amount, with no adjustment on the claim.
 3. A row unique to the claim, with a reference, is committed before anything is sent.
-4. The request is sent once. It goes outside the browser's network stack, because Chromium resends a POST when a connection drops.
-5. After any crash or error, the worker only looks for its reference at the payer. It never sends again. Not found means a person checks.
+4. The request is sent once. It goes outside the browser's network stack, because Chromium resends a POST when a connection drops. On the terminal, the form is read back from the screen and the commit key is pressed once.
+5. After any crash or error, the worker only looks for its reference at the payer or on the terminal. It never sends again. Not found means a person checks.
 
 Code catches some wrong claim IDs, codes, amounts and dates in a drafted letter, when they are written the usual way. It misses other forms and cannot check the medical statements, so read the letter before approving.
 
@@ -60,4 +73,4 @@ Code catches some wrong claim IDs, codes, amounts and dates in a drafted letter,
 
 ## Not built yet
 
-Green-screen terminal and write-off posting, self-healing selectors, pause for emailed or texted codes, Computer Use, OpenTelemetry, Kubernetes and Azure files. There are no user accounts: the console listens on localhost only.
+Self-healing selectors, pause for emailed or texted codes, Computer Use, OpenTelemetry, Kubernetes and Azure files. There are no user accounts: the console listens on localhost only.

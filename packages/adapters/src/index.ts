@@ -8,3 +8,8 @@ export * from './letter.ts';
 export * from './triage.ts';
 export * from './model/mode.ts';
 export * from './model/record.ts';
+export * from './terminal/session.ts';
+export * from './terminal/recognise.ts';
+export * from './terminal/navigate.ts';
+export * from './submission.ts';
+export * from './terminal/adapter.ts';

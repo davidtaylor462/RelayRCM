@@ -25,7 +25,8 @@ export type StepRecord = { state: JobState; attempt: number; outcome: 'ok' | 'er
 /** Moves a worker may make. Leaving AWAITING_APPROVAL is only possible through decide(). */
 const ALLOWED: Partial<Record<JobState, JobState[]>> = {
   QUEUED: ['QUERY_PORTAL', 'FAILED', 'NEEDS_REVIEW'],
-  QUERY_PORTAL: ['ANALYZE_DENIAL', 'COMPLETED', 'FAILED', 'NEEDS_REVIEW'],
+  QUERY_PORTAL: ['QUERY_TERMINAL', 'COMPLETED', 'FAILED', 'NEEDS_REVIEW'],
+  QUERY_TERMINAL: ['ANALYZE_DENIAL', 'FAILED', 'NEEDS_REVIEW'],
   ANALYZE_DENIAL: ['AWAITING_APPROVAL', 'FAILED', 'NEEDS_REVIEW'],
   EXECUTE_COMMIT: ['COMPLETED', 'NEEDS_REVIEW'],
 };
@@ -110,7 +111,7 @@ export function createStore(databaseUrl: string): Store {
         .set({ leaseToken: token, leaseExpiresAt: fromNow(leaseMs), attempts: sql`${jobs.attempts} + 1` })
         .where(sql`${jobs.id} = (
           SELECT id FROM jobs
-          WHERE state IN ('QUEUED','QUERY_PORTAL','ANALYZE_DENIAL','EXECUTE_COMMIT')
+          WHERE state IN ('QUEUED','QUERY_PORTAL','QUERY_TERMINAL','ANALYZE_DENIAL','EXECUTE_COMMIT')
             AND available_at <= now()
             AND (lease_expires_at IS NULL OR lease_expires_at < now())
           ORDER BY available_at, created_at

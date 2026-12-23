@@ -27,7 +27,7 @@ test.each([
   ['CLM-1001', 'COMPLETED'], ['CLM-1002', 'COMPLETED'], ['CLM-1003', 'COMPLETED'],
   ['CLM-1004', 'COMPLETED'], ['CLM-1005', 'COMPLETED'],
   ['CLM-1006', 'AWAITING_APPROVAL'], ['CLM-1007', 'AWAITING_APPROVAL'],
-  ['CLM-1008', 'NEEDS_REVIEW'], ['CLM-1009', 'NEEDS_REVIEW'], ['CLM-1010', 'NEEDS_REVIEW'],
+  ['CLM-1008', 'NEEDS_REVIEW'], ['CLM-1009', 'NEEDS_REVIEW'], ['CLM-1010', 'AWAITING_APPROVAL'],
 ])('%s ends as %s', async (claimId, state) => {
   expect((await run(claimId)).state).toBe(state);
 });
@@ -144,4 +144,97 @@ test('a send the portal turned away says nothing was sent', async () => {
   };
   await world.drive({ portal });
   expect(await store.getJob(job.id)).toMatchObject({ state: 'NEEDS_REVIEW', reason: expect.stringContaining('was not sent') });
+});
+
+const writeOff = { type: 'WRITE_OFF', claimId: 'CLM-1010', amountCents: 132000, reasonCode: 'CO-29' };
+async function approvedWriteOff() {
+  const job = await run('CLM-1010');
+  await world.approve(job.id);
+  return job.id;
+}
+
+test('an approved write-off posts once and completes', async () => {
+  const job = await run('CLM-1010');
+  expect((await store.getApproval(job.id))!.payload).toEqual(writeOff);
+  await world.approve(job.id);
+  await world.drive();
+  expect((await store.getJob(job.id))!.state).toBe('COMPLETED');
+  expect(world.adjustments('CLM-1010')).toEqual([
+    { reference: expect.stringMatching(/^RLY-/), amountCents: 132000, reasonCode: 'CO-29' },
+  ]);
+  const screens = (await store.getTimeline(job.id)).filter((e) => e.type === 'terminal_screen');
+  expect(JSON.stringify(screens)).toContain('ADJUSTMENT POSTED');
+  expect(JSON.stringify(screens)).not.toContain('Murphy');
+});
+
+test('a rejected write-off posts nothing', async () => {
+  const job = await run('CLM-1010');
+  const approval = (await store.getApproval(job.id))!;
+  await store.decide(approval.id, approval.payloadHash, 'REJECTED');
+  await world.drive();
+  expect(world.adjustments('CLM-1010')).toEqual([]);
+});
+
+test('balance changed after approval goes to review and posts nothing', async () => {
+  const id = await approvedWriteOff();
+  const terminal = {
+    ...world.terminal,
+    readRecord: async (...args: Parameters<typeof world.terminal.readRecord>) =>
+      ({ ...(await world.terminal.readRecord(...args)), balanceCents: 100 }),
+  };
+  await world.drive({ terminal });
+  expect(await store.getJob(id)).toMatchObject({ state: 'NEEDS_REVIEW', reason: expect.stringContaining('balance') });
+  expect(world.adjustments('CLM-1010')).toEqual([]);
+});
+
+test('an existing adjustment stops the proposal', async () => {
+  await world.close();
+  world = await startWorld(store, { adjustments: { 'CLM-1010': [{ reference: 'OLD-1', amountCents: 500, reasonCode: 'CO-45' }] } });
+  expect(await run('CLM-1010')).toMatchObject({ state: 'NEEDS_REVIEW', reason: expect.stringContaining('adjustment') });
+});
+
+test('PR-1 with a WRITE_OFF model answer still makes no model call', async () => {
+  const model: ModelClient = { mode: 'replay', run: vi.fn(async () => ({ ok: true as const, output: { recommendation: 'WRITE_OFF', confidence: 1, reason: 'x' } as never, model: 'fake' })) };
+  expect((await run('CLM-1008', { model })).state).toBe('NEEDS_REVIEW');
+  expect(model.run).not.toHaveBeenCalled();
+});
+
+test('the relabelled terminal completes the write-off', async () => {
+  await world.close();
+  world = await startWorld(store, { variant: 'relabelled' });
+  const id = await approvedWriteOff();
+  await world.drive();
+  expect((await store.getJob(id))!.state).toBe('COMPLETED');
+  expect(world.adjustments('CLM-1010')).toHaveLength(1);
+  const calls = (await store.getTimeline(id)).filter((e) => e.type === 'model_call');
+  expect(JSON.stringify(calls)).toContain('"screen"');
+});
+
+test('a screen the model cannot read goes to review, not to a retry loop', async () => {
+  await world.close();
+  world = await startWorld(store, { variant: 'relabelled' });
+  const model: ModelClient = { mode: 'replay', run: async () => ({ ok: false, reason: 'refusal' }) };
+  const job = await run('CLM-1010', { model });
+  expect(job).toMatchObject({ state: 'NEEDS_REVIEW', reason: expect.stringContaining('screen') });
+  expect((await store.getTimeline(job.id)).some((e) => e.type === 'retry')).toBe(false);
+});
+
+async function postByHand(reference: string) {
+  const claim = (await world.portal.readClaim('CLM-1010')).claim;
+  const prepared = await world.terminal.prepareAdjustment(claim, { ...writeOff, type: 'WRITE_OFF', amountCents: 2000 }, async () => {});
+  await prepared.send(reference);
+  await prepared.discard();
+}
+
+test('an adjustment posted by hand with a space in it stops the proposal', async () => {
+  await postByHand('MANUAL 12');
+  expect(await run('CLM-1010')).toMatchObject({ state: 'NEEDS_REVIEW', reason: expect.stringContaining('adjustment') });
+});
+
+test('an adjustment posted after approval stops the write-off', async () => {
+  const id = await approvedWriteOff();
+  await postByHand('MANUAL 12');
+  await world.drive();
+  expect(await store.getJob(id)).toMatchObject({ state: 'NEEDS_REVIEW', reason: expect.stringContaining('adjustment') });
+  expect(world.adjustments('CLM-1010')).toHaveLength(1);
 });

@@ -11,17 +11,17 @@ const RecordingSchema = z.object({ inputHash: z.string(), handWritten: z.boolean
 export function createReplayClient(dir: string): ModelClient {
   return {
     mode: 'replay',
-    async run<T>({ step, input, schema }: ModelRequest<T>): Promise<ModelResult<T>> {
-      const file = join(dir, step, `${input.claimId}.json`);
+    async run<T>({ step, key, input, schema }: ModelRequest<T>): Promise<ModelResult<T>> {
+      const file = join(dir, step, `${key}.json`);
       let text: string;
       try {
         text = await readFile(file, 'utf8');
       } catch {
-        throw new MissingRecordingError(`no recording for ${step} ${input.claimId}`);
+        throw new MissingRecordingError(`no recording for ${step} ${key}`);
       }
       const recording = RecordingSchema.parse(JSON.parse(text));
       if (recording.inputHash !== hashOf(input)) {
-        throw new MissingRecordingError(`stale recording for ${step} ${input.claimId}: input has changed`);
+        throw new MissingRecordingError(`stale recording for ${step} ${key}: input has changed`);
       }
       const checked = schema.safeParse(recording.output);
       if (!checked.success) return { ok: false, reason: 'invalid' };

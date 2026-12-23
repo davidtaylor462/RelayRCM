@@ -1,5 +1,5 @@
 import { buildModelInput, draftLetter, fillLetter, triage, type ModelInput, type ModelResult } from '@relayrcm/adapters';
-import { claimHash, ClaimSchema, PayloadSchema, type Payload } from '@relayrcm/domain';
+import { claimHash, ClaimSchema, PayloadSchema, TerminalRecordSchema, type Payload } from '@relayrcm/domain';
 import type { LeasedJob, StepHandler, StepResult } from '@relayrcm/orchestrator';
 import type { HandlerDeps } from './types.ts';
 
@@ -27,10 +27,17 @@ export const analyzeDenial = ({ store, model, billing }: HandlerDeps): StepHandl
   const { recommendation, confidence, reason } = verdict.output;
   await store.saveData(job, { triage: verdict.output });
   if (confidence < MIN_CONFIDENCE) return review(`triage confidence ${confidence} is below ${MIN_CONFIDENCE}: ${reason}`);
-  if (recommendation === 'WRITE_OFF') return review(`proposed write-off needs a person for now: ${reason}`);
 
   let payload: Payload;
-  if (recommendation === 'RESUBMIT_CORRECTED') {
+  if (recommendation === 'WRITE_OFF') {
+    const read = TerminalRecordSchema.safeParse(job.data.terminal);
+    if (!read.success) return review('no terminal record to write off against');
+    const { balanceCents, adjustments } = read.data;
+    if (adjustments.length > 0) return review('the clearinghouse already shows an adjustment on this claim');
+    if (balanceCents <= 0) return review('the clearinghouse shows no balance to write off');
+    // The amount comes from the clearinghouse and the code from the payer, never from the model.
+    payload = { type: 'WRITE_OFF', claimId: claim.claimId, amountCents: balanceCents, reasonCode: claim.denial!.codes[0]! };
+  } else if (recommendation === 'RESUBMIT_CORRECTED') {
     if (!record?.correctedFields) return review('billing record has no corrected values for this claim');
     payload = { type: 'CORRECTED_CLAIM', claimId: claim.claimId, fields: record.correctedFields };
   } else {

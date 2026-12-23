@@ -15,5 +15,5 @@ export const queryPortal = ({ store, portal }: HandlerDeps): StepHandler => asyn
   if (claim.status !== 'DENIED') {
     return { kind: 'next', to: 'COMPLETED', reason: `claim is ${claim.status}; nothing to do`, data: { claim } };
   }
-  return { kind: 'next', to: 'ANALYZE_DENIAL', data: { claim } };
+  return { kind: 'next', to: 'QUERY_TERMINAL', data: { claim } };
 };

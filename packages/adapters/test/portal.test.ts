@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
 import { buildPortal, loadSeed, type PortalOptions } from '../../../apps/mock-payer-portal/src/index.ts';
-import { ClaimNotFoundError, createPortalAdapter, NotSentError, type PortalAdapter } from '../src/portal.ts';
+import { ClaimNotFoundError, createPortalAdapter, type PortalAdapter } from '../src/portal.ts';
+import { NotSentError } from '../src/submission.ts';
 
 const faults: NonNullable<PortalOptions['faults']> = {};
 const creds = { username: 'biller', password: 'demo-pass', totpSecret: 'JBSWY3DPEHPK3PXP' };

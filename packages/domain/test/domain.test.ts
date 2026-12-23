@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import seed from '../../../seed/claims.json' with { type: 'json' };
-import { claimHash, ClaimSchema, hashOf, SeedSchema } from '../src/index.ts';
+import { claimHash, ClaimSchema, hashOf, PayloadSchema, SeedSchema } from '../src/index.ts';
 
 const claim = () => ClaimSchema.parse(seed.claims[5]);
 
@@ -15,3 +15,10 @@ test('a changed amount changes the claim hash', () =>
   expect(claimHash({ ...claim(), billedAmountCents: 1 })).not.toBe(claimHash(claim())));
 
 test('seed has 10 valid claims', () => expect(SeedSchema.parse(seed).claims).toHaveLength(10));
+
+test('a write-off payload parses; a negative or fractional amount does not', () => {
+  const payload = { type: 'WRITE_OFF', claimId: 'CLM-1010', amountCents: 132000, reasonCode: 'CO-29' };
+  expect(PayloadSchema.parse(payload)).toEqual(payload);
+  expect(PayloadSchema.safeParse({ ...payload, amountCents: -1 }).success).toBe(false);
+  expect(PayloadSchema.safeParse({ ...payload, amountCents: 1.5 }).success).toBe(false);
+});

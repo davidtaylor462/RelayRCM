@@ -21,20 +21,32 @@ function Route({ detail }: { detail: Detail }) {
   );
 }
 
+const PROPOSAL = {
+  APPEAL: { heading: 'Appeal letter to be sent', warning: 'Approving sends this to the payer.' },
+  CORRECTED_CLAIM: { heading: 'Corrected values to be sent', warning: 'Approving sends this to the payer.' },
+  WRITE_OFF: { heading: 'Write-off to be posted', warning: 'Approving writes off this amount on the clearinghouse.' },
+};
+
 function Proposal({ payload }: { payload: Payload }) {
   return (
     <article className="sheet">
-      <h3>{payload.type === 'APPEAL' ? 'Appeal letter to be sent' : 'Corrected values to be sent'}</h3>
-      {payload.type === 'APPEAL' ? (
-        <p className="letter">{payload.letter}</p>
-      ) : (
+      <h3>{PROPOSAL[payload.type].heading}</h3>
+      {payload.type === 'APPEAL' && <p className="letter">{payload.letter}</p>}
+      {payload.type === 'CORRECTED_CLAIM' && (
         <dl>{Object.entries(payload.fields).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+      )}
+      {payload.type === 'WRITE_OFF' && (
+        <dl>
+          <div><dt>Amount</dt><dd>{money(payload.amountCents)}</dd></div>
+          <div><dt>Reason code</dt><dd>{payload.reasonCode}</dd></div>
+        </dl>
       )}
     </article>
   );
 }
 
 function Gate({ approval }: { approval: NonNullable<Detail['approval']> }) {
+  const { warning } = PROPOSAL[approval.payload.type];
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const busy = useRef(false); // state updates too late to stop a double click
@@ -58,7 +70,7 @@ function Gate({ approval }: { approval: NonNullable<Detail['approval']> }) {
 
   return (
     <div className="gate">
-      <p>Approving sends this to the payer. It cannot be withdrawn from here.</p>
+      <p>{`${warning} It cannot be withdrawn from here.`}</p>
       <button className="approve" disabled={sending} onClick={() => void decide('APPROVED')}>Approve and execute</button>
       <button disabled={sending} onClick={() => void decide('REJECTED')}>Reject</button>
       {error && <p role="alert">{error}</p>}
@@ -95,6 +107,7 @@ function Facts({ detail }: { detail: Detail }) {
 export function JobDetail({ detail }: { detail: Detail }) {
   const { job, timeline, approval } = detail;
   const shots = timeline.filter((e) => e.screenshotSha256);
+  const screens = timeline.filter((e) => e.type === 'terminal_screen');
   return (
     <>
       <h2>{job.claimId}</h2>
@@ -117,6 +130,17 @@ export function JobDetail({ detail }: { detail: Detail }) {
               </a>
             ))}
           </div>
+        </section>
+      )}
+      {screens.length > 0 && (
+        <section>
+          <h3>Terminal screens</h3>
+          {screens.map((e) => (
+            <figure key={e.id}>
+              <figcaption><time>{new Date(e.at).toLocaleTimeString()}</time></figcaption>
+              <pre className="terminal" tabIndex={0}>{e.data.text}</pre>
+            </figure>
+          ))}
         </section>
       )}
       <section>

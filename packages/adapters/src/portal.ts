@@ -2,20 +2,9 @@ import { ClaimSchema, type Claim, type Payload } from '@relayrcm/domain';
 import * as OTPAuth from 'otpauth';
 import { chromium, type Page } from 'playwright';
 import { saveMaskedScreenshot } from './screenshots.ts';
+import { NotSentError, type PreparedSubmission } from './submission.ts';
 
 export class ClaimNotFoundError extends Error {}
-/** The payer certainly did not get the submission. */
-export class NotSentError extends Error {}
-
-export interface PreparedSubmission {
-  /**
-   * Sends once. Never repeats it: NotSentError means nothing reached the payer,
-   * any other error means the outcome is unknown.
-   */
-  send(reference: string): Promise<void>;
-  discard(): Promise<void>;
-}
-
 export type PortalConfig = {
   baseUrl: string; username: string; password: string; totpSecret: string; screenshotDir: string;
   /** How long to wait before the second login attempt. Defaults to the next TOTP window. */
@@ -117,6 +106,7 @@ export async function createPortalAdapter(cfg: PortalConfig): Promise<PortalAdap
   }
 
   async function prepareSubmission(payload: Payload): Promise<PreparedSubmission> {
+    if (payload.type === 'WRITE_OFF') throw new Error('write-offs are posted on the terminal, not the portal');
     const page = await context.newPage();
     try {
       await openClaim(page, payload.claimId);

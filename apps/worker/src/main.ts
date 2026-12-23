@@ -1,4 +1,4 @@
-import { createLiveClient, createPortalAdapter, createReplayClient, loadBillingRecord } from '@relayrcm/adapters';
+import { createLiveClient, createPortalAdapter, createReplayClient, createTerminalAdapter, loadBillingRecord } from '@relayrcm/adapters';
 import { createStore, runOnce } from '@relayrcm/orchestrator';
 import { pino } from 'pino';
 import { loadConfig } from './config.ts';
@@ -12,8 +12,14 @@ const portal = await createPortalAdapter({
   totpSecret: config.PORTAL_TOTP_SECRET, screenshotDir: config.SCREENSHOT_DIR,
 });
 const model = config.modelMode === 'live' ? createLiveClient() : createReplayClient(config.FIXTURES_DIR);
+const terminal = createTerminalAdapter({
+  host: config.TERMINAL_HOST, port: config.TERMINAL_PORT,
+  username: config.TERMINAL_USERNAME, password: config.TERMINAL_PASSWORD,
+  hostFingerprint: config.TERMINAL_HOST_FINGERPRINT,
+  insecureHostKey: config.TERMINAL_INSECURE_HOST_KEY === 'true', model,
+});
 const handlers = createHandlers({
-  store, portal, model, billing: loadBillingRecord,
+  store, portal, terminal, model, billing: loadBillingRecord,
   fault: (point) => { if (point === config.CRASH_AT) process.kill(process.pid, 'SIGKILL'); },
 });
 

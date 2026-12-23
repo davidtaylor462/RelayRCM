@@ -71,3 +71,40 @@ test('letter markup renders as text', async () => {
   expect(container.querySelector('img[src="x"]')).toBeNull();
   expect(container.textContent).toContain('<img src=x onerror=alert(1)>');
 });
+
+function writeOffServer() {
+  const payload = { type: 'WRITE_OFF', claimId: 'CLM-1010', amountCents: 132000, reasonCode: 'CO-29' };
+  const timeline = ['  MAIN MENU\n\n  1. Claim Inquiry', '  CLAIM DETAIL\n\n  BALANCE  : 1320.00'].map((text, i) =>
+    ({ id: i + 1, at: '2026-12-23T10:00:00Z', type: 'terminal_screen', data: { text }, screenshotSha256: null }));
+  vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
+    const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
+    if (path === '/api/meta') return json({ mode: 'replay', claimIds: ['CLM-1010'] });
+    if (path === '/api/jobs' && !init) return json([{ ...job, claimId: 'CLM-1010' }]);
+    return json({ job: { ...job, claimId: 'CLM-1010' }, timeline, approval: { ...approval, payload } });
+  }));
+  return timeline;
+}
+
+test('a write-off shows its amount, reason and its own warning', async () => {
+  writeOffServer();
+  const { container } = render(<App />);
+  await approveButton();
+  expect(screen.getByRole('heading', { name: 'Write-off to be posted' })).toBeTruthy();
+  expect(container.querySelector('.sheet')!.textContent).toContain('$1,320.00');
+  expect(container.querySelector('.sheet')!.textContent).toContain('CO-29');
+  expect(screen.getByText('Approving writes off this amount on the clearinghouse. It cannot be withdrawn from here.')).toBeTruthy();
+});
+
+test('terminal snapshots render as preformatted text, in order', async () => {
+  const timeline = writeOffServer();
+  const { container } = render(<App />);
+  await approveButton();
+  expect([...container.querySelectorAll('pre.terminal')].map((p) => p.textContent)).toEqual(timeline.map((e) => e.data.text));
+});
+
+test('the route includes Checking the terminal', async () => {
+  server();
+  render(<App />);
+  await approveButton();
+  expect(screen.getByText('Checking the terminal')).toBeTruthy();
+});

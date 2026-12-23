@@ -23,6 +23,7 @@ const lease = async (ms = 30_000) => (await store.leaseNext(ms))!;
 async function awaiting(claimId = 'CLM-1') {
   const job = await store.createJob(claimId);
   await store.transition(await lease(), 'QUERY_PORTAL');
+  await store.transition(await lease(), 'QUERY_TERMINAL');
   await store.transition(await lease(), 'ANALYZE_DENIAL');
   await store.requestApproval(await lease(), { payload, claimHash: 'h' });
   return { job, approval: (await store.getApproval(job.id))! };
@@ -144,4 +145,18 @@ test('saveData merges under the lease and is refused without it', async () => {
   expect(second.data).toEqual({ letter: 'draft' });
   await expect(store.saveData(first, { letter: 'other' })).rejects.toThrow(LeaseLostError);
   expect((await store.getJob(job.id))!.data).toEqual({ letter: 'draft' });
+});
+
+test('a job in QUERY_TERMINAL is leased and blocks a second job for the claim', async () => {
+  await store.createJob('CLM-1');
+  await store.transition(await lease(), 'QUERY_PORTAL');
+  await store.transition(await lease(), 'QUERY_TERMINAL');
+  await expect(store.createJob('CLM-1')).rejects.toThrow(OpenJobExistsError);
+  expect((await lease()).state).toBe('QUERY_TERMINAL');
+});
+
+test('the portal step cannot skip the terminal', async () => {
+  await store.createJob('CLM-1');
+  await store.transition(await lease(), 'QUERY_PORTAL');
+  await expect(store.transition(await lease(), 'ANALYZE_DENIAL')).rejects.toThrow(IllegalTransitionError);
 });
